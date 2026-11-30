@@ -1,0 +1,3 @@
+# les fichiers de référence sont comparés octet par octet : git ne doit pas toucher à leurs fins de ligne
+tests/reference/** -text
+tests/donnees/** -text

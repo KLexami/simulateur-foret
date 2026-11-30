@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520" font-family="sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="white"/>
+<text x="450" y="32" text-anchor="middle" font-size="18" font-weight="bold">cime</text>
+<line x1="80" y1="440.0" x2="870.0" y2="440.0" stroke="#DDDDDD"/>
+<text x="72" y="444.0" text-anchor="end">0</text>
+<line x1="80" y1="364.0" x2="870.0" y2="364.0" stroke="#DDDDDD"/>
+<text x="72" y="368.0" text-anchor="end">24</text>
+<line x1="80" y1="288.0" x2="870.0" y2="288.0" stroke="#DDDDDD"/>
+<text x="72" y="292.0" text-anchor="end">48</text>
+<line x1="80" y1="212.0" x2="870.0" y2="212.0" stroke="#DDDDDD"/>
+<text x="72" y="216.0" text-anchor="end">73</text>
+<line x1="80" y1="136.0" x2="870.0" y2="136.0" stroke="#DDDDDD"/>
+<text x="72" y="140.0" text-anchor="end">97</text>
+<line x1="80" y1="60.0" x2="870.0" y2="60.0" stroke="#DDDDDD"/>
+<text x="72" y="64.0" text-anchor="end">121</text>
+<rect x="80.0" y="427.4" width="32.9" height="12.6" fill="#4C8C5A" stroke="white"/>
+<rect x="112.9" y="408.6" width="32.9" height="31.4" fill="#4C8C5A" stroke="white"/>
+<rect x="145.8" y="380.3" width="32.9" height="59.7" fill="#4C8C5A" stroke="white"/>
+<rect x="178.8" y="367.8" width="32.9" height="72.2" fill="#4C8C5A" stroke="white"/>
+<rect x="211.7" y="358.3" width="32.9" height="81.7" fill="#4C8C5A" stroke="white"/>
+<rect x="244.6" y="339.5" width="32.9" height="100.5" fill="#4C8C5A" stroke="white"/>
+<rect x="277.5" y="377.2" width="32.9" height="62.8" fill="#4C8C5A" stroke="white"/>
+<rect x="310.4" y="352.1" width="32.9" height="87.9" fill="#4C8C5A" stroke="white"/>
+<rect x="343.3" y="396.0" width="32.9" height="44.0" fill="#4C8C5A" stroke="white"/>
+<rect x="376.2" y="367.8" width="32.9" height="72.2" fill="#4C8C5A" stroke="white"/>
+<rect x="409.2" y="396.0" width="32.9" height="44.0" fill="#4C8C5A" stroke="white"/>
+<rect x="442.1" y="414.9" width="32.9" height="25.1" fill="#4C8C5A" stroke="white"/>
+<rect x="475.0" y="405.5" width="32.9" height="34.5" fill="#4C8C5A" stroke="white"/>
+<rect x="507.9" y="402.3" width="32.9" height="37.7" fill="#4C8C5A" stroke="white"/>
+<rect x="540.8" y="411.7" width="32.9" height="28.3" fill="#4C8C5A" stroke="white"/>
+<rect x="573.8" y="389.8" width="32.9" height="50.2" fill="#4C8C5A" stroke="white"/>
+<rect x="606.7" y="408.6" width="32.9" height="31.4" fill="#4C8C5A" stroke="white"/>
+<rect x="639.6" y="405.5" width="32.9" height="34.5" fill="#4C8C5A" stroke="white"/>
+<rect x="672.5" y="408.6" width="32.9" height="31.4" fill="#4C8C5A" stroke="white"/>
+<rect x="705.4" y="414.9" width="32.9" height="25.1" fill="#4C8C5A" stroke="white"/>
+<rect x="738.3" y="418.0" width="32.9" height="22.0" fill="#4C8C5A" stroke="white"/>
+<rect x="771.2" y="364.6" width="32.9" height="75.4" fill="#4C8C5A" stroke="white"/>
+<rect x="804.2" y="60.0" width="32.9" height="380.0" fill="#4C8C5A" stroke="white"/>
+<rect x="837.1" y="314.4" width="32.9" height="125.6" fill="#4C8C5A" stroke="white"/>
+<line x1="80" y1="440.0" x2="870.0" y2="440.0" stroke="black"/>
+<line x1="80.0" y1="440.0" x2="80.0" y2="446.0" stroke="black"/>
+<text x="80.0" y="462.0" text-anchor="middle">3.97</text>
+<line x1="178.8" y1="440.0" x2="178.8" y2="446.0" stroke="black"/>
+<text x="178.8" y="462.0" text-anchor="middle">11.44</text>
+<line x1="277.5" y1="440.0" x2="277.5" y2="446.0" stroke="black"/>
+<text x="277.5" y="462.0" text-anchor="middle">18.92</text>
+<line x1="376.2" y1="440.0" x2="376.2" y2="446.0" stroke="black"/>
+<text x="376.2" y="462.0" text-anchor="middle">26.39</text>
+<line x1="475.0" y1="440.0" x2="475.0" y2="446.0" stroke="black"/>
+<text x="475.0" y="462.0" text-anchor="middle">33.87</text>
+<line x1="573.8" y1="440.0" x2="573.8" y2="446.0" stroke="black"/>
+<text x="573.8" y="462.0" text-anchor="middle">41.34</text>
+<line x1="672.5" y1="440.0" x2="672.5" y2="446.0" stroke="black"/>
+<text x="672.5" y="462.0" text-anchor="middle">48.82</text>
+<line x1="771.2" y1="440.0" x2="771.2" y2="446.0" stroke="black"/>
+<text x="771.2" y="462.0" text-anchor="middle">56.29</text>
+<line x1="870.0" y1="440.0" x2="870.0" y2="446.0" stroke="black"/>
+<text x="870.0" y="462.0" text-anchor="middle">63.76</text>
+<text x="450" y="500" text-anchor="middle" fill="#555555">24 classes de largeur 2.492</text>
+</svg>
