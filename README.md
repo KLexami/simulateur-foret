@@ -77,17 +77,18 @@ produit, puis on lance l'analyse.
 ```sh
 ./build/foret simuler    # forêt du sujet, écrite dans analyse/data/foret_base_*.csv
 cd analyse
-uv run main.py lois      # section 2.1 : résultats dans la console, figures dans analyse/figures/
-uv run pytest            # tests des calculs, et de la section 2.1 si la forêt de base existe
+uv run main.py           # toutes les questions : résultats dans la console, figures dans analyse/figures/
+uv run main.py 3 5       # seulement les questions 3 et 5
+uv run pytest            # tests des calculs, et des questions si la forêt de base existe
 ```
 
 | Fichier | Rôle |
 |---|---|
-| `main.py` | point d'entrée : une sous-commande par section du sujet |
+| `main.py` | point d'entrée : une fonction par question du sujet (`question_1`, `question_2`…) |
 | `donnees.py` | lecture des CSV du simulateur ; les réglages (K, S, A, E…) sont lus dans leur en-tête |
 | `probabilites.py` | calculs : moments, écarts à l'espérance, asymétrie, mode |
 | `graphiques.py` | style, couleurs et sauvegarde des figures (PNG et PDF) |
-| `lois.py` | section 2.1, une fonction par question |
+| `lois.py` | figures de la section 2.1 (lois des caractéristiques, loi de la hauteur) |
 
 ## Organisation
 

@@ -1,0 +1,25 @@
+Q1  lois des trois caractéristiques : figures/q1_lois.png et .pdf
+
+Q2  espérance, variance et écart-type
+    variable             E             V         σ
+    rameaux         613.53     486765.53    697.69
+    cime             39.12        372.94     19.31
+    extension        14.80         46.66      6.83
+
+Q3  P(cime > E(cime)) = 0.508  (254 arbres sur 500)
+
+Q4  comparaison des lois
+    variable             E   médiane  asymétrie
+    rameaux         613.53    315.00       1.57
+    cime             39.12     40.35      -0.15
+    extension        14.80     14.45       0.40
+
+Q5  écarts de plus d'un écart-type
+    rameaux    P(|X-E|>σ) = 0.156   au-dessus : 0.156   au-dessous : 0.000   (E - σ = -84.2, min = 5.0)
+    cime       P(|X-E|>σ) = 0.588   au-dessus : 0.334   au-dessous : 0.254   (E - σ = 19.8, min = 4.0)
+    extension  P(|X-E|>σ) = 0.322   au-dessus : 0.156   au-dessous : 0.166   (E - σ = 8.0, min = 0.4)
+    référence loi normale : 0.317 ; inégalité de Bienaymé-Tchebychev avec k=1 : ≤ 1
+
+Q6  hauteur : E = 39.99, σ = 18.59, médiane = 42, mode = 60
+    P(H = 60) = 0.292   P(H >= 59) = 0.360   P(H <= 10) = 0.038   min = 4
+    figure : figures/q6_hauteur.png et .pdf
