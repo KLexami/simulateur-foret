@@ -1,7 +1,8 @@
 # Fichiers de référence
 
-Les tests `reference_*` (voir `tests/reference.cmake`) comparent, octet par octet, les sorties du programme `foret`
-à ces fichiers.
+Les tests `reference_*` (voir `tests/reference.cmake`) comparent les sorties du programme `foret` à ces fichiers,
+sans tenir compte des fins de ligne : les références ont été produites sous Windows (`\r\n`), alors que le
+programme écrit des `\n` sous Linux et macOS.
 
 | Fichier | Origine |
 |---|---|

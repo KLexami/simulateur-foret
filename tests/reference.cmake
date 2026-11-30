@@ -29,9 +29,11 @@ function(refuser)
     endif ()
 endfunction()
 
-# compare le fichier produit au fichier de référence
+# compare le fichier produit au fichier de référence, sans tenir compte des fins de ligne :
+# les références ont été produites sous Windows (\r\n), le programme écrit des \n sous Linux et macOS
 function(comparer produit reference)
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${produit}" "${reference}" RESULT_VARIABLE diff)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol "${produit}" "${reference}"
+                    RESULT_VARIABLE diff)
     if (NOT diff EQUAL 0)
         message(FATAL_ERROR "${produit} differe de ${reference}")
     endif ()
