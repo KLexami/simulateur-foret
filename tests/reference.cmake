@@ -41,6 +41,10 @@ endfunction()
 
 file(MAKE_DIRECTORY "${SORTIE}")
 set(S "${SORTIE}/${SCENARIO}")
+file(GLOB anciens "${S}.*" "${S}_*")                # les fichiers d'un passage précédent ne comptent pas
+if (anciens)
+    file(REMOVE ${anciens})
+endif ()
 
 if (SCENARIO STREQUAL "arbre_petit")              # arbres du cours : règles standard, en pleine lumière
     executer(ARGS arbre --S 3 --graine 5 --sortie "${S}")
@@ -59,6 +63,9 @@ elseif (SCENARIO STREQUAL "dessin")                 # lecture d'un arbre, dessin
     comparer("${S}.svg" "${REF}/exemple1.svg")
     comparer("${S}_animation.svg" "${REF}/exemple1_animation.svg")
     comparer("${S}.html" "${REF}/exemple1.html")
+    if (EXISTS "${S}.txt")                          # l'arbre lu n'est pas réécrit
+        message(FATAL_ERROR "dessiner a ecrit ${S}.txt")
+    endif ()
 elseif (SCENARIO STREQUAL "foret_sauvee")           # forêt de validation du cours, sauvegardée
     executer(ARGS simuler --K 24 --E 3 --A 0.25 --S 32 --R 1 --graine 1 --sauver 1 --sortie "${S}")
     comparer("${S}_foret_0.txt" "${REF}/foret_k24_s32_g1.txt")
@@ -85,6 +92,7 @@ elseif (SCENARIO STREQUAL "erreurs")                # les entrées invalides son
     refuser(simuler --K)
     refuser(arbre --essence baobab)
     refuser(arbre --duree 0)
+    refuser(arbre --S 2 --sortie "${SORTIE}/dossier_absent/a")
     refuser(dessiner)
     refuser(afficher "${SORTIE}/absent.txt")
     refuser(stats "${REF}/campagne_base_arbres.csv" inconnue)

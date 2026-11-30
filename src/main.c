@@ -57,7 +57,7 @@ typedef struct s_commande
 static void printUsage(void);
 static int parseValue(const char *texte, t_option *o);
 static int parseOptions(int argc, char *argv[], t_option options[NB_OPTIONS_MAX]);
-static void writeTreeFiles(t_arbre a, const char *prefixe, double duree);
+static void drawTreeFiles(t_arbre a, const char *prefixe, double duree);
 static int runSimulate(char *arguments[], int argc, char *argv[]);
 static int runTree(char *arguments[], int argc, char *argv[]);
 static int runDraw(char *arguments[], int argc, char *argv[]);
@@ -166,16 +166,11 @@ static int parseOptions(int argc, char *argv[], t_option options[NB_OPTIONS_MAX]
     return 1;
 }
 
-/* écrit un arbre dans <prefixe>.txt, et ses dessins dans <prefixe>.svg, <prefixe>_animation.svg et <prefixe>.html */
-static void writeTreeFiles(t_arbre a, const char *prefixe, double duree)
+/* écrit les dessins d'un arbre dans <prefixe>.svg, <prefixe>_animation.svg et <prefixe>.html */
+static void drawTreeFiles(t_arbre a, const char *prefixe, double duree)
 {
     char fichier[LONGUEUR_FICHIER];
 
-    snprintf(fichier, sizeof fichier, "%s.txt", prefixe);
-    if (saveTree(a, fichier))
-    {
-        printf("  arbre     : %s\n", fichier);
-    }
     snprintf(fichier, sizeof fichier, "%s.svg", prefixe);
     drawSvg(a.pied, fichier);
     printf("  dessin    : %s\n", fichier);
@@ -226,6 +221,7 @@ static int runTree(char *arguments[], int argc, char *argv[])
         {"essence", TEXTE, nom_essence}, {"S", ENTIER, &S}, {"graine", ENTIER, &graine},
         {"duree", REEL, &duree}, {"sortie", TEXTE, sortie},
     };
+    char fichier[LONGUEUR_FICHIER];
     t_essence e;
     t_arbre a;
 
@@ -249,7 +245,14 @@ static int runTree(char *arguments[], int argc, char *argv[])
     a = createTree(0, 1);
     growTree(&a, S, &e);
     printf("%s, graine %d, %d saisons : %d rameaux\n", e.nom, graine, S, a.nb_rameaux);
-    writeTreeFiles(a, sortie, duree);
+    snprintf(fichier, sizeof fichier, "%s.txt", sortie);
+    if (!saveTree(a, fichier))
+    {
+        freeBranches(a.pied);
+        return EXIT_FAILURE;
+    }
+    printf("  arbre     : %s\n", fichier);
+    drawTreeFiles(a, sortie, duree);
     freeBranches(a.pied);
 
     return EXIT_SUCCESS;
@@ -274,7 +277,7 @@ static int runDraw(char *arguments[], int argc, char *argv[])
 
     a = readTree(arguments[0]);
     printf("%s : %d rameaux\n", arguments[0], a.nb_rameaux);
-    writeTreeFiles(a, sortie, duree);
+    drawTreeFiles(a, sortie, duree);
     freeBranches(a.pied);
 
     return EXIT_SUCCESS;
