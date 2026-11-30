@@ -64,6 +64,28 @@ foret stats tcl_arbres.csv rameaux --classes 30 --svg rameaux.svg
 foret arbre --essence saule_pleureur --S 22 --graine 7 --sortie saule
 ```
 
+## Analyse statistique
+
+Le dossier `analyse/` contient les analyses du projet de probabilités (SM301), en Python, gérées avec
+[uv](https://docs.astral.sh/uv/). Les données viennent du simulateur et ne sont pas versionnées : on les
+produit, puis on lance l'analyse.
+
+```sh
+mkdir -p analyse/data
+./build/foret simuler --K 500 --S 60 --A 0.25 --E 3 --R 1 --graine 1 --sortie analyse/data/foret_base
+cd analyse
+uv run main.py lois      # section 2.1 : résultats dans la console, figures dans analyse/figures/
+uv run pytest            # tests des calculs, et de la section 2.1 si la forêt de base existe
+```
+
+| Fichier | Rôle |
+|---|---|
+| `main.py` | point d'entrée : une sous-commande par section du sujet |
+| `donnees.py` | lecture des CSV du simulateur ; les réglages (K, S, A, E…) sont lus dans leur en-tête |
+| `probabilites.py` | calculs : moments, écarts à l'espérance, asymétrie, mode |
+| `graphiques.py` | style, couleurs et sauvegarde des figures (PNG et PDF) |
+| `lois.py` | section 2.1, une fonction par question |
+
 ## Organisation
 
 ```
@@ -75,7 +97,8 @@ src/foret.c         grilles d'occupation et de lumière, pousse de la forêt, sa
 src/statistiques.c  lecture d'une colonne CSV, résumé, histogramme
 src/dessin.c        dessins SVG et page HTML
 src/main.c          le programme : les sous-commandes
-tests/              tests unitaires et tests de caractérisation (sorties comparées octet par octet)
+tests/              tests unitaires et tests de caractérisation (sorties comparées aux références)
+analyse/            analyses statistiques en Python (voir plus haut)
 ```
 
 ## Conventions
@@ -87,3 +110,5 @@ tests/              tests unitaires et tests de caractérisation (sorties compar
 - Accolades sur leur propre ligne, toujours, même autour d'une seule instruction.
 - Les commentaires sont au-dessus d'une fonction ou en haut d'un fichier, jamais en bout de ligne. Les en-têtes
   documentent ce que fait chaque fonction ; les `.c` expliquent seulement ce que le code ne dit pas.
+- Dans `analyse/`, aucune API n'est imposée : tous les noms sont en français, fonctions comprises
+  (`calculer_moments`). Chaque module suit l'ordre imports, constantes, types, fonctions, programme principal.

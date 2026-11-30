@@ -1,0 +1,17 @@
+variable             E             V         σ   médiane   asym.   P(|X-E|>σ)
+rameaux         613.53     486765.53    697.69    315.00    1.57        0.156
+cime             39.12        372.94     19.31     40.35   -0.15        0.588
+extension        14.80         46.66      6.83     14.45    0.40        0.322
+
+Q3  P(cime > E(cime)) = 0.508  (254 arbres sur 500)
+
+Q5  détail des écarts de plus d'un écart-type
+    rameaux    au-dessus : 0.156   au-dessous : 0.000   (E - σ = -84.2, min = 5.0)
+    cime       au-dessus : 0.334   au-dessous : 0.254   (E - σ = 19.8, min = 4.0)
+    extension  au-dessus : 0.156   au-dessous : 0.166   (E - σ = 8.0, min = 0.4)
+    référence loi normale : 0.317 ; inégalité de Bienaymé-Tchebychev avec k=1 : ≤ 1
+
+Q6  hauteur : E = 39.99, σ = 18.59, médiane = 42, mode = 60
+    P(H = 60) = 0.292   P(H >= 59) = 0.360   P(H <= 10) = 0.038   min = 4
+
+Figures écrites dans analyse/figures/ (q1_lois, q6_hauteur)

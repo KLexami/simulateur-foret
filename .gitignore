@@ -5,3 +5,10 @@ sorties/
 .vscode/
 .idea/
 .metrics/
+
+# analyse : l'environnement se recrée avec uv, les données et les figures se régénèrent
+.venv/
+__pycache__/
+.pytest_cache/
+analyse/data/
+analyse/figures/
