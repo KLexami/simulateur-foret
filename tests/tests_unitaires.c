@@ -1,7 +1,12 @@
-/* tests_unitaires.c : tests du comportement des modules, par leurs fonctions publiques
-   lancé par CTest depuis le dossier de construction (fichiers lus dans donnees/, écrits dans le dossier courant) */
+/*
+ * tests_unitaires.c
+ * Tests du comportement des modules, à travers leurs fonctions publiques.
+ *
+ * CTest les lance depuis le dossier de construction : les fichiers de données sont lus dans donnees/,
+ * et les fichiers produits par les tests sont écrits dans le dossier courant.
+ */
 
-/* ---------------------------------------------------------------- inclusions */
+/* === Inclusions === */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,49 +19,91 @@
 #include "foret.h"
 #include "statistiques.h"
 
-/* ---------------------------------------------------------------- vérifications */
+/* === Constantes === */
 
-#define VERIFIER(condition) verifier((condition), #condition, __FILE__, __LINE__)
+#define VERIFIER(condition) verify((condition), #condition, __FILE__, __LINE__)
 #define PROCHE(a, b) (fabs((double) (a) - (double) (b)) < 1e-9)
 
-/* ---------------------------------------------------------------- variables */
+#define NB_TIRAGES 100000
+#define TOLERANCE_TIRAGES 1000
+
+/* La forêt de validation du cours : K = 24, E = 3, A = 0,25, graine 1, 32 saisons, 6809 rameaux. */
+#define K_VALIDATION 24
+#define E_VALIDATION 3
+#define A_VALIDATION 0.25
+#define S_VALIDATION 32
+#define RAMEAUX_VALIDATION 6809
+
+/* === Variables === */
 
 static int nb_verifications = 0;
 static int nb_echecs = 0;
 
-/* ---------------------------------------------------------------- prototypes */
+/* === Prototypes === */
 
-static void verifier(int ok, const char *texte, const char *fichier, int ligne);
-static void testAlea(void);
-static void testFile(void);
-static void testTirages(void);
-static void testEssences(void);
+static void verify(int reussie, const char *texte, const char *fichier, int ligne);
+static int sameFiles(const char *nom_a, const char *nom_b);
+static void testRandom(void);
+static void testQueue(void);
+static void testDraws(void);
+static void testSpecies(void);
 static void testGrowBud(void);
 static void testGrowTree(void);
-static void testFichiersArbre(void);
-static void testGrille(void);
-static void testMesuresForet(void);
-static void testReproductibilite(void);
-static void testStatistiques(void);
-static void testHistogramme(void);
+static void testTreeFiles(void);
+static void testGrid(void);
+static void testForestMeasures(void);
+static void testReproducibility(void);
+static void testStatistics(void);
+static void testHistogram(void);
 
-/* ---------------------------------------------------------------- fonctions */
+/* === Outils === */
 
-static void verifier(int ok, const char *texte, const char *fichier, int ligne)
+static void verify(int reussie, const char *texte, const char *fichier, int ligne)
 {
     nb_verifications++;
-    if (!ok)
+    if (!reussie)
     {
         nb_echecs++;
         fprintf(stderr, "%s:%d: echec : %s\n", fichier, ligne, texte);
     }
 }
 
-/* même graine, même suite ; bornes respectées */
-static void testAlea(void)
+/* 1 si les deux fichiers existent et ont les mêmes lignes */
+static int sameFiles(const char *nom_a, const char *nom_b)
+{
+    FILE *fichier_a = fopen(nom_a, "rt");
+    FILE *fichier_b = fopen(nom_b, "rt");
+    char ligne_a[256], ligne_b[256];
+    int identiques = (fichier_a != NULL && fichier_b != NULL);
+
+    while (identiques && fgets(ligne_a, sizeof ligne_a, fichier_a) != NULL)
+    {
+        identiques = fgets(ligne_b, sizeof ligne_b, fichier_b) != NULL && strcmp(ligne_a, ligne_b) == 0;
+    }
+    if (identiques && fgets(ligne_b, sizeof ligne_b, fichier_b) != NULL)
+    {
+        identiques = 0;
+    }
+
+    if (fichier_a != NULL)
+    {
+        fclose(fichier_a);
+    }
+    if (fichier_b != NULL)
+    {
+        fclose(fichier_b);
+    }
+
+    return identiques;
+}
+
+/* === Tests === */
+
+/* La même graine redonne la même suite, et les tirages restent dans leurs bornes. */
+static void testRandom(void)
 {
     double suite[5];
-    int dans_bornes = 1;
+    int dans_les_bornes = 1;
 
     randomInit(42);
     for (int i = 0; i < 5; i++)
@@ -68,311 +115,324 @@ static void testAlea(void)
     {
         VERIFIER(randomReal() == suite[i]);
     }
-    for (int i = 0; i < 10000; i++)
+
+    for (int i = 0; i < NB_TIRAGES; i++)
     {
-        double x = randomBetween(2, 3);
-        int k = randomInt(7);
+        double reel = randomBetween(2, 3);
+        int entier = randomInt(7);
 
-        dans_bornes = dans_bornes && x >= 2 && x < 3 && k >= 0 && k < 7;
+        dans_les_bornes = dans_les_bornes && reel >= 2 && reel < 3 && entier >= 0 && entier < 7;
     }
-    VERIFIER(dans_bornes);
+    VERIFIER(dans_les_bornes);
 }
 
-/* premier entré, premier sorti ; vider une file la laisse vide */
-static void testFile(void)
+/* Premier entré, premier sorti ; une file vidée est vide. */
+static void testQueue(void)
 {
-    t_rameau r1 = {0}, r2 = {0}, r3 = {0};
-    t_queue q = createEmptyQueue();
+    t_rameau premier = {0}, deuxieme = {0}, troisieme = {0};
+    t_file file = createEmptyQueue();
 
-    VERIFIER(isEmptyQueue(q));
-    VERIFIER(dequeue(&q) == NULL);
-    enqueue(&q, &r1);
-    enqueue(&q, &r2);
-    enqueue(&q, &r3);
-    VERIFIER(dequeue(&q) == &r1);
-    VERIFIER(dequeue(&q) == &r2);
-    enqueue(&q, &r1);
-    VERIFIER(dequeue(&q) == &r3);
-    VERIFIER(dequeue(&q) == &r1);
-    VERIFIER(isEmptyQueue(q));
-    enqueue(&q, &r1);
-    enqueue(&q, &r2);
-    clearQueue(&q);
-    VERIFIER(isEmptyQueue(q));
+    VERIFIER(isEmptyQueue(file));
+    VERIFIER(dequeue(&file) == NULL);
+
+    enqueue(&file, &premier);
+    enqueue(&file, &deuxieme);
+    enqueue(&file, &troisieme);
+    VERIFIER(dequeue(&file) == &premier);
+    VERIFIER(dequeue(&file) == &deuxieme);
+    enqueue(&file, &premier);
+    VERIFIER(dequeue(&file) == &troisieme);
+    VERIFIER(dequeue(&file) == &premier);
+    VERIFIER(isEmptyQueue(file));
+
+    enqueue(&file, &premier);
+    enqueue(&file, &deuxieme);
+    clearQueue(&file);
+    VERIFIER(isEmptyQueue(file));
 }
 
-/* une tranche à 100 % est toujours tirée ; une probabilité de 0 % ou 100 % est toujours respectée ;
-   les fréquences suivent la table */
-static void testTirages(void)
+/* Ce qui est certain arrive toujours, ce qui est impossible jamais, et les fréquences suivent la table. */
+static void testDraws(void)
 {
-    float certain_dernier[3] = {0, 0, 100};
-    float certain_premier[2] = {100, 0};
-    float table[3] = {70, 25, 5};
-    int compte[3] = {0, 0, 0};
-    int toujours = 1;
+    float toujours_la_derniere[3] = {0, 0, 100};
+    float toujours_la_premiere[2] = {100, 0};
+    float table_standard[3] = {70, 25, 5};
+    int effectifs[3] = {0, 0, 0};
+    int toujours_respecte = 1;
 
     randomInit(1);
     for (int i = 0; i < 1000; i++)
     {
-        toujours = toujours && drawFromTable(certain_dernier, 3) == 2 && drawFromTable(certain_premier, 2) == 0
-                   && canGrow(100) == 1 && canGrow(0) == 0 && canGrowInLight(0.1) == 0
-                   && howManyBranchesInLight(0.2) == 1;
+        toujours_respecte = toujours_respecte
+                            && drawFromTable(toujours_la_derniere, 3) == 2
+                            && drawFromTable(toujours_la_premiere, 2) == 0
+                            && canGrow(100) == 1
+                            && canGrow(0) == 0
+                            && canGrowInLight(0.1) == 0
+                            && howManyBranchesInLight(0.2) == 1;
     }
-    VERIFIER(toujours);
-    for (int i = 0; i < 100000; i++)
+    VERIFIER(toujours_respecte);
+
+    for (int i = 0; i < NB_TIRAGES; i++)
     {
-        compte[drawFromTable(table, 3)]++;
+        effectifs[drawFromTable(table_standard, 3)]++;
     }
-    VERIFIER(abs(compte[0] - 70000) < 1000);
-    VERIFIER(abs(compte[1] - 25000) < 1000);
-    VERIFIER(abs(compte[2] - 5000) < 500);
+    VERIFIER(abs(effectifs[0] - 70 * NB_TIRAGES / 100) < TOLERANCE_TIRAGES);
+    VERIFIER(abs(effectifs[1] - 25 * NB_TIRAGES / 100) < TOLERANCE_TIRAGES);
+    VERIFIER(abs(effectifs[2] - 5 * NB_TIRAGES / 100) < TOLERANCE_TIRAGES / 2);
 }
 
-/* les essences se trouvent par leur nom ; leurs tables de rameaux font 100 % */
-static void testEssences(void)
+/* Chaque essence se retrouve par son nom, et ses probabilités de fils font 100 %. */
+static void testSpecies(void)
 {
-    const char *noms[4] = {"standard", "cypres", "saule_pleureur", "cedre"};
-    t_essence e;
+    const char *noms[] = {"standard", "cypres", "saule_pleureur", "cedre"};
+    t_essence essence;
 
     for (int i = 0; i < 4; i++)
     {
-        VERIFIER(findSpecies(noms[i], &e));
-        VERIFIER(strcmp(e.nom, noms[i]) == 0);
-        VERIFIER(PROCHE(e.p_fils[0] + e.p_fils[1] + e.p_fils[2], 100));
+        VERIFIER(findSpecies(noms[i], &essence));
+        VERIFIER(strcmp(essence.nom, noms[i]) == 0);
+        VERIFIER(PROCHE(essence.proba_fils[0] + essence.proba_fils[1] + essence.proba_fils[2], 100));
     }
-    VERIFIER(!findSpecies("baobab", &e));
+    VERIFIER(!findSpecies("baobab", &essence));
 }
 
-/* le bourgeon devient du bois et porte n rameaux de la génération suivante */
+/* Le bourgeon devient du bois et porte ses rameaux, de la génération suivante. */
 static void testGrowBud(void)
 {
-    t_essence e = createStandard();
-    t_arbre a = createTree(0, 1);
+    t_essence standard = createStandard();
+    t_arbre arbre = createTree(0, 1);
 
     randomInit(1);
-    growBud(&a, a.pied, 3, 1, &e, 1.0);
-    VERIFIER(a.nb_rameaux == 4);
-    VERIFIER(a.pied->etat == BOIS);
-    VERIFIER(a.pied->nb_fils == 3);
-    for (int k = 0; k < 3; k++)
-    {
-        t_rameau *r = a.pied->p_fils[k];
+    growBud(&arbre, arbre.pied, 3, 1, &standard, PLEINE_LUMIERE);
+    VERIFIER(arbre.nb_rameaux == 4);
+    VERIFIER(arbre.pied->etat == BOIS);
+    VERIFIER(arbre.pied->nb_fils == 3);
 
-        VERIFIER(r->gen == 1 && r->saison == 1 && r->etat == BOURGEON && r->num == k + 1);
-        VERIFIER(r->dir >= -80 && r->dir <= 80);
-        VERIFIER(r->longueur >= 0.7f && r->longueur < 1.3f);
-        VERIFIER(r->y > a.pied->y);
+    for (int i = 0; i < 3; i++)
+    {
+        t_rameau *fils = arbre.pied->fils[i];
+
+        VERIFIER(fils->generation == 1 && fils->saison == 1 && fils->etat == BOURGEON && fils->numero == i + 1);
+        VERIFIER(fils->direction >= -80 && fils->direction <= 80);
+        VERIFIER(fils->longueur >= 0.7f && fils->longueur < 1.3f);
+        VERIFIER(fils->y > arbre.pied->y);
     }
-    freeBranches(a.pied);
+
+    freeBranches(arbre.pied);
 }
 
-/* un arbre seul : le compte tenu par l'arbre est celui de ses rameaux ; le saule retombe des deux côtés du pied */
+/* Un arbre seul compte bien ses rameaux, et le saule retombe des deux côtés de son pied. */
 static void testGrowTree(void)
 {
     t_essence saule;
-    t_arbre a;
+    t_arbre arbre;
     float xmin, xmax;
 
     findSpecies("saule_pleureur", &saule);
     randomInit(7);
-    a = createTree(0, 1);
-    growTree(&a, 22, &saule);
-    VERIFIER(a.nb_rameaux == countBranches(a.pied));
-    VERIFIER(computeHeight(a.pied) <= 22);
-    computeExtension(a.pied, &xmin, &xmax);
+    arbre = createTree(0, 1);
+    growTree(&arbre, 22, &saule);
+
+    VERIFIER(arbre.nb_rameaux == countBranches(arbre.pied));
+    VERIFIER(computeHeight(arbre.pied) <= 22);
+    computeExtension(arbre.pied, &xmin, &xmax);
     VERIFIER(xmin < 0 && xmax > 0);
-    VERIFIER(computeTop(a.pied) > 1);
-    freeBranches(a.pied);
+    VERIFIER(computeTop(arbre.pied) > 1);
+
+    freeBranches(arbre.pied);
 }
 
-/* écrire, relire, réécrire : le même fichier, le même arbre */
-static void testFichiersArbre(void)
+/* Un arbre écrit puis relu est le même arbre, et se réécrit à l'identique. */
+static void testTreeFiles(void)
 {
-    t_essence e = createStandard();
-    t_arbre a, b;
-    char ligne_a[256], ligne_b[256];
-    FILE *fa, *fb;
-    int identiques = 1;
+    t_essence standard = createStandard();
+    t_arbre arbre, relu;
 
     randomInit(4);
-    a = createTree(0, 1);
-    growTree(&a, 12, &e);
-    VERIFIER(saveTree(a, "test_arbre_a.txt"));
-    b = readTree("test_arbre_a.txt");
-    VERIFIER(b.nb_rameaux == a.nb_rameaux);
-    VERIFIER(countBuds(b.pied) == countBuds(a.pied));
-    VERIFIER(computeHeight(b.pied) == computeHeight(a.pied));
-    VERIFIER(saveTree(b, "test_arbre_b.txt"));
+    arbre = createTree(0, 1);
+    growTree(&arbre, 12, &standard);
 
-    fa = fopen("test_arbre_a.txt", "rt");
-    fb = fopen("test_arbre_b.txt", "rt");
-    while (fa != NULL && fb != NULL && fgets(ligne_a, sizeof ligne_a, fa) != NULL)
-    {
-        identiques = identiques && fgets(ligne_b, sizeof ligne_b, fb) != NULL && strcmp(ligne_a, ligne_b) == 0;
-    }
-    VERIFIER(fa != NULL && fb != NULL && identiques);
-    if (fa) fclose(fa);
-    if (fb) fclose(fb);
+    VERIFIER(saveTree(arbre, "test_arbre_ecrit.txt"));
+    relu = readTree("test_arbre_ecrit.txt");
+    VERIFIER(relu.nb_rameaux == arbre.nb_rameaux);
+    VERIFIER(countLeaves(relu.pied) == countLeaves(arbre.pied));
+    VERIFIER(computeHeight(relu.pied) == computeHeight(arbre.pied));
+    VERIFIER(saveTree(relu, "test_arbre_reecrit.txt"));
+    VERIFIER(sameFiles("test_arbre_ecrit.txt", "test_arbre_reecrit.txt"));
 
-    VERIFIER(!saveTree(a, "dossier_inexistant/arbre.txt"));
-    freeBranches(a.pied);
-    freeBranches(b.pied);
+    VERIFIER(!saveTree(arbre, "dossier_absent/arbre.txt"));
+
+    freeBranches(arbre.pied);
+    freeBranches(relu.pied);
 }
 
-/* la forêt fait le tour ; l'altitude est plafonnée ; sans ombre, la lumière vaut 1 partout */
-static void testGrille(void)
+/* La forêt fait le tour, l'altitude est plafonnée, et sans ombre la lumière est pleine partout. */
+static void testGrid(void)
 {
-    t_foret f = createForest(4, 3, 10, 0.0, 1000);
-    int plein = 1;
+    t_foret foret = createForest(4, 3, 10, 0.0, 1000);
+    int pleine_lumiere_partout = 1;
 
-    VERIFIER(f.C == 12);
-    VERIFIER(columnOf(&f, -0.5f) == 11);
-    VERIFIER(columnOf(&f, 12.0f) == 0);
-    VERIFIER(columnOf(&f, 25.5f) == 1);
-    VERIFIER(rowOf(&f, 3.7f) == 3);
-    VERIFIER(rowOf(&f, 50.0f) == 9);
+    VERIFIER(foret.nb_colonnes == 12);
+    VERIFIER(columnOf(&foret, -0.5f) == 11);
+    VERIFIER(columnOf(&foret, 12.0f) == 0);
+    VERIFIER(columnOf(&foret, 25.5f) == 1);
+    VERIFIER(rowOf(&foret, 3.7f) == 3);
+    VERIFIER(rowOf(&foret, 50.0f) == 9);
 
-    plantForest(&f, 1, 1);
-    simulateForest(&f, 5);
-    computeLight(&f);
-    for (int r = 0; r < f.HMAX; r++)
+    plantForest(&foret, 1, 1);
+    simulateForest(&foret, 5);
+    computeLight(&foret);
+    for (int rangee = 0; rangee < foret.nb_rangees; rangee++)
     {
-        for (int c = 0; c < f.C; c++)
+        for (int colonne = 0; colonne < foret.nb_colonnes; colonne++)
         {
-            plein = plein && f.lumiere[r][c] == 1.0;
+            pleine_lumiere_partout = pleine_lumiere_partout && foret.lumiere[rangee][colonne] == PLEINE_LUMIERE;
         }
     }
-    VERIFIER(plein);
-    freeForest(&f);
+    VERIFIER(pleine_lumiere_partout);
+
+    freeForest(&foret);
 }
 
-/* les mesures tenues à jour pendant la pousse sont celles qu'on recalcule sur l'arbre ;
-   la grille compte une extrémité par rameau ; on retrouve les 6809 rameaux de la forêt de validation du cours */
-static void testMesuresForet(void)
+/*
+ * Les mesures tenues à jour pendant la pousse sont celles qu'on recalcule sur l'arbre fini, la grille compte
+ * une extrémité par rameau, et on retrouve le nombre de rameaux de la forêt de validation du cours.
+ */
+static void testForestMeasures(void)
 {
-    t_foret f = createForest(24, 3, 160, 0.25, 20000);
-    long total = 0, occupees = 0;
+    t_foret foret = createForest(K_VALIDATION, E_VALIDATION, NB_RANGEES, A_VALIDATION, RAMEAUX_MAX);
+    long nb_rameaux = 0;
+    long nb_extremites = 0;
 
-    plantForest(&f, 1, 0);
-    simulateForest(&f, 32);
-    for (int k = 0; k < f.K; k++)
+    plantForest(&foret, 1, 0);
+    simulateForest(&foret, S_VALIDATION);
+
+    for (int i = 0; i < foret.K; i++)
     {
-        t_arbre_foret *a = &f.arbres[k];
+        t_arbre_foret *arbre_foret = &foret.arbres[i];
+        t_rameau *pied = arbre_foret->arbre.pied;
         float xmin, xmax;
 
-        computeExtension(a->arbre.pied, &xmin, &xmax);
-        VERIFIER(a->arbre.nb_rameaux == countBranches(a->arbre.pied));
-        VERIFIER(a->nb_bourgeons == countBuds(a->arbre.pied));
-        VERIFIER(a->hauteur == computeHeight(a->arbre.pied));
-        VERIFIER(a->cime == computeTop(a->arbre.pied));
-        VERIFIER(a->xmin == xmin && a->xmax == xmax);
-        VERIFIER(a->hauteur <= f.saison);
-        total += a->arbre.nb_rameaux;
+        computeExtension(pied, &xmin, &xmax);
+        VERIFIER(arbre_foret->arbre.nb_rameaux == countBranches(pied));
+        VERIFIER(arbre_foret->nb_feuilles == countLeaves(pied));
+        VERIFIER(arbre_foret->hauteur == computeHeight(pied));
+        VERIFIER(arbre_foret->cime == computeTop(pied));
+        VERIFIER(arbre_foret->xmin == xmin && arbre_foret->xmax == xmax);
+        VERIFIER(arbre_foret->hauteur <= foret.saison);
+        nb_rameaux += arbre_foret->arbre.nb_rameaux;
     }
-    for (int r = 0; r < f.HMAX; r++)
+    for (int rangee = 0; rangee < foret.nb_rangees; rangee++)
     {
-        for (int c = 0; c < f.C; c++)
+        for (int colonne = 0; colonne < foret.nb_colonnes; colonne++)
         {
-            occupees += f.occupation[r][c];
+            nb_extremites += foret.occupation[rangee][colonne];
         }
     }
-    VERIFIER(occupees == total);
-    VERIFIER(total == 6809);
-    freeForest(&f);
+    VERIFIER(nb_extremites == nb_rameaux);
+    VERIFIER(nb_rameaux == RAMEAUX_VALIDATION);
+
+    freeForest(&foret);
 }
 
-/* même graine, même forêt ; autre graine, autre forêt */
-static void testReproductibilite(void)
+/* La même graine donne la même forêt, une autre graine une autre forêt. */
+static void testReproducibility(void)
 {
-    long totaux[3] = {0, 0, 0};
     int graines[3] = {5, 5, 6};
+    long nb_rameaux[3] = {0, 0, 0};
 
     for (int i = 0; i < 3; i++)
     {
-        t_foret f = createForest(12, 3, 160, 0.25, 20000);
+        t_foret foret = createForest(12, 3, NB_RANGEES, 0.25, RAMEAUX_MAX);
 
-        plantForest(&f, graines[i], 0);
-        simulateForest(&f, 20);
-        for (int k = 0; k < f.K; k++)
+        plantForest(&foret, graines[i], 0);
+        simulateForest(&foret, 20);
+        for (int j = 0; j < foret.K; j++)
         {
-            totaux[i] += f.arbres[k].arbre.nb_rameaux;
+            nb_rameaux[i] += foret.arbres[j].arbre.nb_rameaux;
         }
-        freeForest(&f);
+        freeForest(&foret);
     }
-    VERIFIER(totaux[0] == totaux[1]);
-    VERIFIER(totaux[0] != totaux[2]);
+
+    VERIFIER(nb_rameaux[0] == nb_rameaux[1]);
+    VERIFIER(nb_rameaux[0] != nb_rameaux[2]);
 }
 
-/* les indicateurs des entiers de 1 à 10, calculables à la main */
-static void testStatistiques(void)
+/* Les indicateurs des entiers de 1 à 10, qui se calculent à la main. */
+static void testStatistics(void)
 {
-    int n;
-    double *v = readColumn("donnees/test_analyse.csv", "valeur", &n);
+    int nb_valeurs;
+    double *valeurs = readColumn("donnees/test_analyse.csv", "valeur", &nb_valeurs);
 
-    VERIFIER(v != NULL && n == 10);
-    if (v != NULL)
+    VERIFIER(valeurs != NULL && nb_valeurs == 10);
+    if (valeurs != NULL)
     {
-        VERIFIER(PROCHE(computeMean(v, n), 5.5));
-        VERIFIER(PROCHE(computeStdDev(v, n), sqrt(8.25)));
-        VERIFIER(PROCHE(computeSkewness(v, n), 0));
-        sortValues(v, n);
-        VERIFIER(PROCHE(computeMedian(v, n), 5.5));
-        VERIFIER(PROCHE(computeQuartile(v, n, 1), 3));
-        VERIFIER(PROCHE(computeQuartile(v, n, 3), 8));
-        free(v);
+        VERIFIER(PROCHE(computeMean(valeurs, nb_valeurs), 5.5));
+        VERIFIER(PROCHE(computeStdDev(valeurs, nb_valeurs), sqrt(8.25)));
+        VERIFIER(PROCHE(computeSkewness(valeurs, nb_valeurs), 0));
+        sortValues(valeurs, nb_valeurs);
+        VERIFIER(PROCHE(computeMedian(valeurs, nb_valeurs), 5.5));
+        VERIFIER(PROCHE(computeQuartile(valeurs, nb_valeurs, 1), 3));
+        VERIFIER(PROCHE(computeQuartile(valeurs, nb_valeurs, 3), 8));
+        free(valeurs);
     }
-    VERIFIER(readColumn("donnees/test_analyse.csv", "absente", &n) == NULL);
-    VERIFIER(readColumn("donnees/fichier_absent.csv", "valeur", &n) == NULL);
+
+    VERIFIER(readColumn("donnees/test_analyse.csv", "absente", &nb_valeurs) == NULL);
+    VERIFIER(readColumn("donnees/fichier_absent.csv", "valeur", &nb_valeurs) == NULL);
 }
 
-/* les effectifs attendus des fichiers de test du cours : le maximum est dans la dernière classe ;
-   si toutes les valeurs sont égales, elles sont toutes dans une seule classe */
-static void testHistogramme(void)
+/* Les effectifs attendus des fichiers de test du cours, le cas du maximum, et celui de valeurs toutes égales. */
+static void testHistogram(void)
 {
-    int n;
-    double min, largeur;
-    double *v = readColumn("donnees/test_analyse.csv", "valeur", &n);
-    double *w = readColumn("donnees/test_histo.csv", "note", &n);
-    int attendu_histo[10] = {9, 7, 18, 25, 36, 40, 23, 26, 12, 4};
-    int *eff;
+    int effectifs_attendus[10] = {9, 7, 18, 25, 36, 40, 23, 26, 12, 4};
+    int nb_entiers, nb_notes;
+    double *entiers = readColumn("donnees/test_analyse.csv", "valeur", &nb_entiers);
+    double *notes = readColumn("donnees/test_histo.csv", "note", &nb_notes);
+    double minimum, largeur;
+    int *effectifs;
 
-    eff = computeHistogram(v, 10, 3, &min, &largeur);
-    VERIFIER(PROCHE(min, 1) && PROCHE(largeur, 3));
-    VERIFIER(eff[0] == 3 && eff[1] == 3 && eff[2] == 4);
-    free(eff);
+    effectifs = computeHistogram(entiers, nb_entiers, 3, &minimum, &largeur);
+    VERIFIER(PROCHE(minimum, 1) && PROCHE(largeur, 3));
+    VERIFIER(effectifs[0] == 3 && effectifs[1] == 3 && effectifs[2] == 4);
+    free(effectifs);
 
-    eff = computeHistogram(w, n, 10, &min, &largeur);
+    effectifs = computeHistogram(notes, nb_notes, 10, &minimum, &largeur);
     for (int i = 0; i < 10; i++)
     {
-        VERIFIER(eff[i] == attendu_histo[i]);
+        VERIFIER(effectifs[i] == effectifs_attendus[i]);
     }
-    free(eff);
+    free(effectifs);
 
-    v[0] = v[1] = v[2] = 4;
-    eff = computeHistogram(v, 3, 5, &min, &largeur);
-    VERIFIER(eff[0] == 3 && PROCHE(largeur, 0));
-    free(eff);
-    free(v);
-    free(w);
+    entiers[0] = 4;
+    entiers[1] = 4;
+    entiers[2] = 4;
+    effectifs = computeHistogram(entiers, 3, 5, &minimum, &largeur);
+    VERIFIER(effectifs[0] == 3 && PROCHE(largeur, 0));
+    free(effectifs);
+
+    free(entiers);
+    free(notes);
 }
 
-/* ---------------------------------------------------------------- programme */
+/* === Programme principal === */
 
 int main(void)
 {
-    testAlea();
-    testFile();
-    testTirages();
-    testEssences();
+    testRandom();
+    testQueue();
+    testDraws();
+    testSpecies();
     testGrowBud();
     testGrowTree();
-    testFichiersArbre();
-    testGrille();
-    testMesuresForet();
-    testReproductibilite();
-    testStatistiques();
-    testHistogramme();
+    testTreeFiles();
+    testGrid();
+    testForestMeasures();
+    testReproducibility();
+    testStatistics();
+    testHistogram();
 
     printf("%d verifications, %d echec(s)\n", nb_verifications, nb_echecs);
+
     return nb_echecs == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

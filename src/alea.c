@@ -1,60 +1,78 @@
-/* alea.c : générateur pseudo-aléatoire reproductible (SplitMix64)
- *
- * etat est l'état du générateur ; il démarre sur une graine par défaut, que randomInit remplace. */
+/*
+ * alea.c
+ * Générateur SplitMix64 : à chaque tirage, l'état avance d'un pas fixe,
+ * puis ses bits sont mélangés par deux multiplications.
+ */
 
-/* ---------------------------------------------------------------- inclusions */
+/* === Inclusions === */
 
 #include "alea.h"
 
-/* ---------------------------------------------------------------- variables */
+/* === Constantes === */
 
-static uint64_t etat = 0x123456789ABCDEFULL;
+#define GRAINE_PAR_DEFAUT 0x123456789ABCDEFULL
+#define PAS_SPLITMIX 0x9E3779B97F4A7C15ULL
+#define MELANGE_1 0xBF58476D1CE4E5B9ULL
+#define MELANGE_2 0x94D049BB133111EBULL
 
-/* ---------------------------------------------------------------- prototypes locaux */
+/* Un double a 53 bits de précision : on garde les 53 bits de poids fort d'un tirage. */
+#define BITS_PAR_TIRAGE 64
+#define BITS_DOUBLE 53
+
+/* === Variables === */
+
+static uint64_t etat = GRAINE_PAR_DEFAUT;
+
+/* === Prototypes locaux === */
 
 static uint64_t random64Bits(void);
 
-/* ---------------------------------------------------------------- fonctions locales */
+/* === Fonctions === */
 
-/* le pas de SplitMix64 : avance l'état et en tire 64 bits bien mélangés */
+/* Avance l'état d'un pas et renvoie 64 bits mélangés. */
 static uint64_t random64Bits(void)
 {
-    uint64_t z = (etat += 0x9E3779B97F4A7C15ULL);
+    uint64_t z;
 
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    etat += PAS_SPLITMIX;
+    z = etat;
+    z = (z ^ (z >> 30)) * MELANGE_1;
+    z = (z ^ (z >> 27)) * MELANGE_2;
+
     return z ^ (z >> 31);
 }
-
-/* ---------------------------------------------------------------- fonctions exportées */
 
 void randomInit(uint64_t graine)
 {
     etat = graine;
 }
 
-/* les 53 bits de poids fort, divisés par 2^53 : un réel de [0 ; 1[ */
 double randomReal(void)
 {
-    return (random64Bits() >> 11) * (1.0 / 9007199254740992.0);
+    uint64_t bits_gardes = random64Bits() >> (BITS_PAR_TIRAGE - BITS_DOUBLE);
+
+    return bits_gardes * (1.0 / (double) (1ULL << BITS_DOUBLE));
 }
 
-double randomBetween(double a, double b)
+double randomBetween(double borne_min, double borne_max)
 {
-    return a + (b - a) * randomReal();
+    return borne_min + (borne_max - borne_min) * randomReal();
 }
 
-/* les tirages inférieurs au seuil sont rejetés : sans eux, r % n favoriserait les petites valeurs (biais modulo) */
-int randomInt(int n)
+/*
+ * Prendre simplement tirage % nb_valeurs favoriserait les petites valeurs (biais modulo) :
+ * on rejette donc les tirages inférieurs au seuil, pour que chaque valeur ait autant de tirages possibles.
+ */
+int randomInt(int nb_valeurs)
 {
-    uint64_t un = (uint64_t) n;
-    uint64_t seuil = (0 - un) % un;
-    uint64_t r;
+    uint64_t n = (uint64_t) nb_valeurs;
+    uint64_t seuil = (0 - n) % n;
+    uint64_t tirage;
 
     do
     {
-        r = random64Bits();
-    } while (r < seuil);
+        tirage = random64Bits();
+    } while (tirage < seuil);
 
-    return (int) (r % un);
+    return (int) (tirage % n);
 }

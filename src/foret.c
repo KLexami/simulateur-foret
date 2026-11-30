@@ -1,6 +1,9 @@
-/* foret.c : la forêt, ses grilles d'occupation et de lumière, sa pousse, sa sauvegarde et les campagnes */
+/*
+ * foret.c
+ * Grilles d'occupation et de lumière, pousse de la forêt, sauvegarde et campagnes de simulations.
+ */
 
-/* ---------------------------------------------------------------- inclusions */
+/* === Inclusions === */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,410 +15,445 @@
 #include "croissance.h"
 #include "alea.h"
 
-/* ---------------------------------------------------------------- prototypes locaux */
+/* === Constantes === */
+
+/* Hauteur des pieds : identique pour tous, ou tirée au hasard entre deux bornes. */
+#define HAUTEUR_PIED 1
+#define HAUTEUR_PIED_MIN 0.5
+#define HAUTEUR_PIED_MAX 1.5
+
+/* Dans le noir complet, un rameau ne mesure plus que cette part de sa longueur en pleine lumière. */
+#define PART_LONGUEUR_DANS_LE_NOIR 0.5
+
+#define K_PAR_DEFAUT 50
+#define E_PAR_DEFAUT 3
+#define A_PAR_DEFAUT 0.25
+#define S_PAR_DEFAUT 120
+#define PREFIXE_PAR_DEFAUT "campagne"
+
+/* === Prototypes locaux === */
 
 static void *allocate(size_t taille);
-static t_arbre_foret createForestTree(int id, float x, float y);
-static void freeForestTree(t_arbre_foret *a);
-static void addToGrid(t_foret *f, t_rameau *r);
-static double getLight(t_foret *f, t_rameau *r);
-static void updateMeasures(t_arbre_foret *a, t_rameau *r);
-static void growSeasonInForest(t_foret *f, t_arbre_foret *a, const t_essence *e);
-static void writeCampaignHeader(FILE *fich, t_campagne c);
-static void writeForestMeasures(FILE *fa, FILE *ff, t_foret *f, int r);
+static t_arbre_foret createForestTree(int numero, float x, float y);
+static void freeForestTree(t_arbre_foret *arbre_foret);
+static void addToGrid(t_foret *foret, t_rameau *rameau);
+static double getLight(t_foret *foret, t_rameau *rameau);
+static void updateMeasures(t_arbre_foret *arbre_foret, t_rameau *nouveau);
+static void growSeasonInForest(t_foret *foret, t_arbre_foret *arbre_foret, const t_essence *essence);
+static void writeCampaignSettings(FILE *fichier, t_campagne campagne);
+static void writeForestMeasures(FILE *fichier_arbres, FILE *fichier_forets, t_foret *foret, int numero_foret);
 
-/* ---------------------------------------------------------------- fonctions locales */
+/* === Fonctions locales === */
 
-/* malloc qui arrête le programme en cas d'échec */
+/* malloc qui arrête le programme si la mémoire manque */
 static void *allocate(size_t taille)
 {
-    void *p = malloc(taille);
+    void *zone = malloc(taille);
 
-    if (p == NULL)
+    if (zone == NULL)
     {
-        fprintf(stderr, "foret : allocation impossible\n");
+        fprintf(stderr, "foret : plus assez de memoire\n");
         exit(EXIT_FAILURE);
     }
 
-    return p;
+    return zone;
 }
 
-/* un arbre réduit à son pied, dont le pied est le seul bourgeon */
-static t_arbre_foret createForestTree(int id, float x, float y)
+/* un arbre réduit à son pied, qui est son seul bourgeon */
+static t_arbre_foret createForestTree(int numero, float x, float y)
 {
-    t_arbre_foret a;
+    t_arbre_foret arbre_foret;
 
-    a.arbre = createTree(x, y);
-    a.bourgeons = createEmptyQueue();
-    enqueue(&a.bourgeons, a.arbre.pied);
-    a.saison = 0;
-    a.id = id;
-    a.hauteur = 0;
-    a.cime = y;
-    a.xmin = x;
-    a.xmax = x;
-    a.nb_bourgeons = 1;
-    a.tronque = 0;
+    arbre_foret.arbre = createTree(x, y);
+    arbre_foret.bourgeons = createEmptyQueue();
+    enqueue(&arbre_foret.bourgeons, arbre_foret.arbre.pied);
+    arbre_foret.saison = 0;
+    arbre_foret.numero = numero;
+    arbre_foret.hauteur = 0;
+    arbre_foret.cime = y;
+    arbre_foret.xmin = x;
+    arbre_foret.xmax = x;
+    arbre_foret.nb_feuilles = 1;
+    arbre_foret.tronque = 0;
 
-    return a;
+    return arbre_foret;
 }
 
-/* libère les cellules de la file de bourgeons d'abord, puis les rameaux */
-static void freeForestTree(t_arbre_foret *a)
+/* libère d'abord les cellules de la file de bourgeons, puis les rameaux */
+static void freeForestTree(t_arbre_foret *arbre_foret)
 {
-    clearQueue(&a->bourgeons);
-    freeBranches(a->arbre.pied);
-    a->arbre.pied = NULL;
-    a->arbre.nb_rameaux = 0;
-    a->nb_bourgeons = 0;
+    clearQueue(&arbre_foret->bourgeons);
+    freeBranches(arbre_foret->arbre.pied);
+    arbre_foret->arbre.pied = NULL;
+    arbre_foret->arbre.nb_rameaux = 0;
+    arbre_foret->nb_feuilles = 0;
 }
 
-/* compte l'extrémité de r dans la grille d'occupation */
-static void addToGrid(t_foret *f, t_rameau *r)
+/* compte l'extrémité du rameau dans la grille d'occupation */
+static void addToGrid(t_foret *foret, t_rameau *rameau)
 {
-    f->occupation[rowOf(f, r->y)][columnOf(f, r->x)]++;
+    foret->occupation[rowOf(foret, rameau->y)][columnOf(foret, rameau->x)]++;
 }
 
-/* lumière reçue par l'extrémité de r */
-static double getLight(t_foret *f, t_rameau *r)
+/* lumière reçue à l'extrémité du rameau */
+static double getLight(t_foret *foret, t_rameau *rameau)
 {
-    return f->lumiere[rowOf(f, r->y)][columnOf(f, r->x)];
+    return foret->lumiere[rowOf(foret, rameau->y)][columnOf(foret, rameau->x)];
 }
 
-/* mesures de l'arbre a, élargies au nouveau rameau r */
-static void updateMeasures(t_arbre_foret *a, t_rameau *r)
+/* élargit les mesures de l'arbre au rameau qui vient de pousser */
+static void updateMeasures(t_arbre_foret *arbre_foret, t_rameau *nouveau)
 {
-    if (r->gen > a->hauteur)
+    if (nouveau->generation > arbre_foret->hauteur)
     {
-        a->hauteur = r->gen;
+        arbre_foret->hauteur = nouveau->generation;
     }
-    if (r->y > a->cime)
+    if (nouveau->y > arbre_foret->cime)
     {
-        a->cime = r->y;
+        arbre_foret->cime = nouveau->y;
     }
-    if (r->x < a->xmin)
+    if (nouveau->x < arbre_foret->xmin)
     {
-        a->xmin = r->x;
+        arbre_foret->xmin = nouveau->x;
     }
-    if (r->x > a->xmax)
+    if (nouveau->x > arbre_foret->xmax)
     {
-        a->xmax = r->x;
+        arbre_foret->xmax = nouveau->x;
     }
 }
 
-/* une saison pour l'arbre a : chaque bourgeon pousse selon la lumière de sa case, avec la géométrie de l'essence e
-   et des rameaux d'autant plus courts qu'il y a peu de lumière.
-   Un arbre tronqué ne pousse plus ; un bourgeon qui ne pousse pas reste bourgeon (il passe dans G) ;
-   un bourgeon qui pousse n'en est plus un, mais ses n fils le sont : le nombre de bourgeons augmente de n - 1.
-   L'arbre est tronqué s'il atteint P_max rameaux. */
-static void growSeasonInForest(t_foret *f, t_arbre_foret *a, const t_essence *e)
+/*
+ * Une saison pour un arbre de la forêt. Chaque bourgeon pousse selon la lumière de sa case, avec la géométrie
+ * de l'essence, et ses rameaux sont d'autant plus courts qu'il reçoit peu de lumière. Un bourgeon qui pousse
+ * n'est plus une feuille, mais ses fils le sont : l'arbre gagne nb_fils - 1 feuilles.
+ * Un arbre tronqué ne pousse plus.
+ */
+static void growSeasonInForest(t_foret *foret, t_arbre_foret *arbre_foret, const t_essence *essence)
 {
-    t_queue G = createEmptyQueue();
+    t_file bourgeons_suivants = createEmptyQueue();
 
-    a->saison++;
-    if (a->tronque)
+    arbre_foret->saison++;
+    if (arbre_foret->tronque)
     {
         return;
     }
 
-    while (!isEmptyQueue(a->bourgeons))
+    while (!isEmptyQueue(arbre_foret->bourgeons))
     {
-        t_rameau *b = dequeue(&a->bourgeons);
-        double L = getLight(f, b);
-        int n;
+        t_rameau *bourgeon = dequeue(&arbre_foret->bourgeons);
+        double lumiere = getLight(foret, bourgeon);
+        double facteur_longueur;
+        int nb_fils;
 
-        if (!canGrowInLight(L))
+        if (!canGrowInLight(lumiere))
         {
-            enqueue(&G, b);
+            enqueue(&bourgeons_suivants, bourgeon);
             continue;
         }
-        n = howManyBranchesInLight(L);
-        growBud(&a->arbre, b, n, a->saison, e, 0.5 + 0.5 * L);
-        a->nb_bourgeons += n - 1;
-        for (int k = 0; k < b->nb_fils; k++)
+
+        nb_fils = howManyBranchesInLight(lumiere);
+        facteur_longueur = PART_LONGUEUR_DANS_LE_NOIR + (1 - PART_LONGUEUR_DANS_LE_NOIR) * lumiere;
+        growBud(&arbre_foret->arbre, bourgeon, nb_fils, arbre_foret->saison, essence, facteur_longueur);
+        arbre_foret->nb_feuilles += nb_fils - 1;
+
+        for (int i = 0; i < bourgeon->nb_fils; i++)
         {
-            updateMeasures(a, b->p_fils[k]);
-            addToGrid(f, b->p_fils[k]);
-            enqueue(&G, b->p_fils[k]);
+            updateMeasures(arbre_foret, bourgeon->fils[i]);
+            addToGrid(foret, bourgeon->fils[i]);
+            enqueue(&bourgeons_suivants, bourgeon->fils[i]);
         }
     }
-    a->bourgeons = G;
+    arbre_foret->bourgeons = bourgeons_suivants;
 
-    if (a->arbre.nb_rameaux >= f->P_max)
+    if (arbre_foret->arbre.nb_rameaux >= foret->rameaux_max)
     {
-        a->tronque = 1;
+        arbre_foret->tronque = 1;
     }
 }
 
 /* les réglages de la campagne, en commentaire au début de chaque fichier CSV */
-static void writeCampaignHeader(FILE *fich, t_campagne c)
+static void writeCampaignSettings(FILE *fichier, t_campagne campagne)
 {
-    fprintf(fich, "# K=%d E=%d A=%.3f S=%d R=%d graine=%d identique=%d HMAX=%d P_max=%d\n",
-            c.K, c.E, c.A, c.S, c.R, c.graine, c.identique, H_MAX, P_MAX);
+    fprintf(fichier, "# K=%d E=%d A=%.3f S=%d R=%d graine=%d identique=%d HMAX=%d P_max=%d\n",
+            campagne.K, campagne.E, campagne.A, campagne.S, campagne.R, campagne.graine, campagne.identique,
+            NB_RANGEES, RAMEAUX_MAX);
 }
 
-/* les mesures de la forêt numéro r : une ligne par arbre dans fa, une ligne pour la forêt dans ff */
-static void writeForestMeasures(FILE *fa, FILE *ff, t_foret *f, int r)
+/* une ligne par arbre dans le fichier des arbres, une ligne pour toute la forêt dans le fichier des forêts */
+static void writeForestMeasures(FILE *fichier_arbres, FILE *fichier_forets, t_foret *foret, int numero_foret)
 {
-    int total = 0;
-    double somCime = 0, somExt = 0;
+    int nb_rameaux = 0;
+    double somme_cimes = 0;
+    double somme_extensions = 0;
+    double cime_moyenne, extension_moyenne;
 
-    for (int i = 0; i < f->K; i++)
+    for (int i = 0; i < foret->K; i++)
     {
-        t_arbre_foret *a = &f->arbres[i];
-        float ext = a->xmax - a->xmin;
+        t_arbre_foret *arbre_foret = &foret->arbres[i];
+        float extension = arbre_foret->xmax - arbre_foret->xmin;
 
-        fprintf(fa, "%d;%d;%d;%d;%.3f;%.3f;%d;%d\n", r, i,
-                a->arbre.nb_rameaux, a->hauteur, a->cime, ext, a->tronque, a->nb_bourgeons);
-        total += a->arbre.nb_rameaux;
-        somCime += a->cime;
-        somExt += ext;
+        fprintf(fichier_arbres, "%d;%d;%d;%d;%.3f;%.3f;%d;%d\n",
+                numero_foret, i, arbre_foret->arbre.nb_rameaux, arbre_foret->hauteur, arbre_foret->cime,
+                extension, arbre_foret->tronque, arbre_foret->nb_feuilles);
+        nb_rameaux += arbre_foret->arbre.nb_rameaux;
+        somme_cimes += arbre_foret->cime;
+        somme_extensions += extension;
     }
-    fprintf(ff, "%d;%d;%.4f;%.4f\n", r, total, somCime / f->K, somExt / f->K);
+
+    cime_moyenne = somme_cimes / foret->K;
+    extension_moyenne = somme_extensions / foret->K;
+    fprintf(fichier_forets, "%d;%d;%.4f;%.4f\n", numero_foret, nb_rameaux, cime_moyenne, extension_moyenne);
     printf("Foret %d : %d rameaux, cime moyenne %.2f, extension moyenne %.2f\n",
-           r, total, somCime / f->K, somExt / f->K);
+           numero_foret, nb_rameaux, cime_moyenne, extension_moyenne);
 }
 
-/* ---------------------------------------------------------------- grille */
+/* === Grille === */
 
-/* en C, le reste d'un nombre négatif est négatif (-1 % 12 vaut -1) : on le ramène entre 0 et C - 1 */
-int columnOf(t_foret *f, float x)
+/* En C, le reste d'une division d'un nombre négatif est négatif (-1 % 12 vaut -1) : on le ramène dans la grille. */
+int columnOf(t_foret *foret, float x)
 {
-    int c = (int) floorf(x) % f->C;
+    int colonne = (int) floorf(x) % foret->nb_colonnes;
 
-    if (c < 0)
+    if (colonne < 0)
     {
-        c += f->C;
+        colonne += foret->nb_colonnes;
     }
 
-    return c;
+    return colonne;
 }
 
-int rowOf(t_foret *f, float y)
+int rowOf(t_foret *foret, float y)
 {
-    int r = (int) floorf(y);
+    int rangee = (int) floorf(y);
 
-    if (r >= f->HMAX)
+    if (rangee >= foret->nb_rangees)
     {
-        r = f->HMAX - 1;
+        return foret->nb_rangees - 1;
     }
-    else if (r < 0)
+    if (rangee < 0)
     {
-        r = 0;
+        return 0;
     }
-
-    return r;
+    return rangee;
 }
 
-/* chaque colonne part de la pleine lumière (L = 1) au-dessus de la forêt et se parcourt de haut en bas :
-   chaque extrémité d'une case arrête une part A de la lumière qui reste pour les cases du dessous */
-void computeLight(t_foret *f)
+/* Chaque colonne part de la pleine lumière, au-dessus de la forêt, et chaque extrémité en arrête une part A. */
+void computeLight(t_foret *foret)
 {
-    for (int c = 0; c < f->C; c++)
+    for (int colonne = 0; colonne < foret->nb_colonnes; colonne++)
     {
-        double L = 1.0;
+        double lumiere = PLEINE_LUMIERE;
 
-        for (int r = f->HMAX - 1; r >= 0; r--)
+        for (int rangee = foret->nb_rangees - 1; rangee >= 0; rangee--)
         {
-            f->lumiere[r][c] = L;
-            for (int n = 0; n < f->occupation[r][c]; n++)
+            foret->lumiere[rangee][colonne] = lumiere;
+            for (int i = 0; i < foret->occupation[rangee][colonne]; i++)
             {
-                L *= (1 - f->A);
+                lumiere *= (1 - foret->A);
             }
         }
     }
 }
 
-/* ---------------------------------------------------------------- forêt */
+/* === Forêt === */
 
-t_foret createForest(int K, int E, int HMAX, double A, int P_max)
+t_foret createForest(int K, int E, int nb_rangees, double A, int rameaux_max)
 {
-    t_foret f;
+    t_foret foret;
 
-    f.K = K;
-    f.E = E;
-    f.C = K * E;
-    f.HMAX = HMAX;
-    f.A = A;
-    f.P_max = P_max;
-    f.saison = 0;
-    f.arbres = allocate(K * sizeof(t_arbre_foret));
-    f.occupation = allocate(HMAX * sizeof(int *));
-    f.lumiere = allocate(HMAX * sizeof(double *));
+    foret.K = K;
+    foret.E = E;
+    foret.A = A;
+    foret.nb_colonnes = K * E;
+    foret.nb_rangees = nb_rangees;
+    foret.rameaux_max = rameaux_max;
+    foret.saison = 0;
+    foret.arbres = allocate(K * sizeof(t_arbre_foret));
+    foret.occupation = allocate(nb_rangees * sizeof(int *));
+    foret.lumiere = allocate(nb_rangees * sizeof(double *));
 
-    for (int r = 0; r < HMAX; r++)
+    for (int rangee = 0; rangee < nb_rangees; rangee++)
     {
-        f.occupation[r] = calloc(f.C, sizeof(int));
-        f.lumiere[r] = allocate(f.C * sizeof(double));
-        if (f.occupation[r] == NULL)
+        foret.occupation[rangee] = allocate(foret.nb_colonnes * sizeof(int));
+        foret.lumiere[rangee] = allocate(foret.nb_colonnes * sizeof(double));
+        for (int colonne = 0; colonne < foret.nb_colonnes; colonne++)
         {
-            fprintf(stderr, "foret : allocation impossible\n");
-            exit(EXIT_FAILURE);
-        }
-        for (int c = 0; c < f.C; c++)
-        {
-            f.lumiere[r][c] = 1.0;
+            foret.occupation[rangee][colonne] = 0;
+            foret.lumiere[rangee][colonne] = PLEINE_LUMIERE;
         }
     }
 
-    return f;
+    return foret;
 }
 
-/* l'arbre i est planté au milieu de ses E colonnes ; sauf pieds identiques, la hauteur de chaque pied
-   est tirée entre 0,5 et 1,5 */
-void plantForest(t_foret *f, int seed, int identique)
+void plantForest(t_foret *foret, int graine, int identique)
 {
-    for (int i = 0; i < f->K; i++)
+    for (int i = 0; i < foret->K; i++)
     {
-        f->arbres[i] = createForestTree(i, i * f->E + f->E / 2.0f, 1);
+        float milieu_des_colonnes = i * foret->E + foret->E / 2.0f;
+
+        foret->arbres[i] = createForestTree(i, milieu_des_colonnes, HAUTEUR_PIED);
     }
 
-    randomInit(seed);
+    randomInit(graine);
     if (!identique)
     {
-        for (int i = 0; i < f->K; i++)
+        for (int i = 0; i < foret->K; i++)
         {
-            float y = randomBetween(0.5, 1.5);
-            t_rameau *pied = f->arbres[i].arbre.pied;
+            float hauteur = randomBetween(HAUTEUR_PIED_MIN, HAUTEUR_PIED_MAX);
+            t_rameau *pied = foret->arbres[i].arbre.pied;
 
-            pied->y = y;
-            pied->longueur = y;
-            f->arbres[i].cime = y;
+            pied->y = hauteur;
+            pied->longueur = hauteur;
+            foret->arbres[i].cime = hauteur;
         }
     }
 
-    for (int i = 0; i < f->K; i++)
+    for (int i = 0; i < foret->K; i++)
     {
-        addToGrid(f, f->arbres[i].arbre.pied);
+        addToGrid(foret, foret->arbres[i].arbre.pied);
     }
-    f->saison = 0;
+    foret->saison = 0;
 }
 
-/* la lumière est calculée une seule fois par saison, avant la pousse de tous les arbres ;
-   les arbres de la forêt suivent la géométrie de l'essence standard */
-void growForestSeason(t_foret *f)
+/*
+ * La lumière est calculée une seule fois par saison, avant que les arbres poussent :
+ * aucun arbre n'est avantagé par son rang.
+ */
+void growForestSeason(t_foret *foret)
 {
-    t_essence e = createStandard();
+    t_essence essence = createStandard();
 
-    computeLight(f);
-    for (int k = 0; k < f->K; k++)
+    computeLight(foret);
+    for (int i = 0; i < foret->K; i++)
     {
-        growSeasonInForest(f, &f->arbres[k], &e);
+        growSeasonInForest(foret, &foret->arbres[i], &essence);
     }
-    f->saison++;
+    foret->saison++;
 }
 
-void simulateForest(t_foret *f, int S)
+void simulateForest(t_foret *foret, int S)
 {
-    for (int s = 0; s < S; s++)
+    for (int saison = 0; saison < S; saison++)
     {
-        growForestSeason(f);
+        growForestSeason(foret);
     }
 }
 
-void freeForest(t_foret *f)
+void freeForest(t_foret *foret)
 {
-    for (int k = 0; k < f->K; k++)
+    for (int i = 0; i < foret->K; i++)
     {
-        freeForestTree(&f->arbres[k]);
+        freeForestTree(&foret->arbres[i]);
     }
-    free(f->arbres);
-    f->arbres = NULL;
+    free(foret->arbres);
+    foret->arbres = NULL;
 
-    for (int r = 0; r < f->HMAX; r++)
+    for (int rangee = 0; rangee < foret->nb_rangees; rangee++)
     {
-        free(f->occupation[r]);
-        free(f->lumiere[r]);
+        free(foret->occupation[rangee]);
+        free(foret->lumiere[rangee]);
     }
-    free(f->occupation);
-    free(f->lumiere);
-    f->occupation = NULL;
-    f->lumiere = NULL;
+    free(foret->occupation);
+    free(foret->lumiere);
+    foret->occupation = NULL;
+    foret->lumiere = NULL;
 }
 
-int saveForest(t_foret *f, const char *nom_fichier)
+int saveForest(t_foret *foret, const char *nom_fichier)
 {
-    FILE *fic = fopen(nom_fichier, "wt");
+    FILE *fichier = fopen(nom_fichier, "wt");
 
-    if (fic == NULL)
+    if (fichier == NULL)
     {
         perror(nom_fichier);
         return 0;
     }
-    fprintf(fic, "FORET %d %d %d %d %.3f %d %d\n", f->K, f->E, f->C, f->HMAX, f->A, f->P_max, f->saison);
-    for (int k = 0; k < f->K; k++)
-    {
-        t_arbre_foret *a = &f->arbres[k];
 
-        fprintf(fic, "ARBRE %d %d %d\n", a->id, a->tronque, a->arbre.nb_rameaux);
-        writeTree(fic, a->arbre.pied);
+    fprintf(fichier, "FORET %d %d %d %d %.3f %d %d\n",
+            foret->K, foret->E, foret->nb_colonnes, foret->nb_rangees, foret->A, foret->rameaux_max, foret->saison);
+    for (int i = 0; i < foret->K; i++)
+    {
+        t_arbre_foret *arbre_foret = &foret->arbres[i];
+
+        fprintf(fichier, "ARBRE %d %d %d\n", arbre_foret->numero, arbre_foret->tronque, arbre_foret->arbre.nb_rameaux);
+        writeTree(fichier, arbre_foret->arbre.pied);
     }
-    fclose(fic);
+    fclose(fichier);
 
     return 1;
 }
 
-/* ---------------------------------------------------------------- campagne */
+/* === Campagne === */
 
 t_campagne createCampaign(void)
 {
-    t_campagne c;
+    t_campagne campagne;
 
-    c.K = 50;
-    c.E = 3;
-    c.A = 0.25;
-    c.S = 120;
-    c.R = 1;
-    c.graine = 1;
-    c.identique = 0;
-    c.sauver = 0;
-    strcpy(c.sortie, "campagne");
+    campagne.K = K_PAR_DEFAUT;
+    campagne.E = E_PAR_DEFAUT;
+    campagne.A = A_PAR_DEFAUT;
+    campagne.S = S_PAR_DEFAUT;
+    campagne.R = 1;
+    campagne.graine = 1;
+    campagne.identique = 0;
+    campagne.sauver = 0;
+    strcpy(campagne.prefixe, PREFIXE_PAR_DEFAUT);
 
-    return c;
+    return campagne;
 }
 
-/* nom reçoit chaque nom de fichier : le préfixe, plus un suffixe ; la forêt r utilise la graine graine + r */
-int runCampaign(t_campagne c)
+int runCampaign(t_campagne campagne)
 {
     clock_t debut = clock();
-    char nom[LONGUEUR_NOM + 32];
-    FILE *fa, *ff;
-    int ok = 1;
+    char nom_fichier[LONGUEUR_NOM_FICHIER];
+    FILE *fichier_arbres;
+    FILE *fichier_forets;
+    int tout_est_ecrit = 1;
 
-    snprintf(nom, sizeof nom, "%s_arbres.csv", c.sortie);
-    fa = fopen(nom, "w");
-    snprintf(nom, sizeof nom, "%s_forets.csv", c.sortie);
-    ff = fopen(nom, "w");
-    if (fa == NULL || ff == NULL)
+    snprintf(nom_fichier, sizeof nom_fichier, "%s_arbres.csv", campagne.prefixe);
+    fichier_arbres = fopen(nom_fichier, "w");
+    snprintf(nom_fichier, sizeof nom_fichier, "%s_forets.csv", campagne.prefixe);
+    fichier_forets = fopen(nom_fichier, "w");
+    if (fichier_arbres == NULL || fichier_forets == NULL)
     {
-        if (fa) fclose(fa);
-        if (ff) fclose(ff);
+        if (fichier_arbres != NULL)
+        {
+            fclose(fichier_arbres);
+        }
+        if (fichier_forets != NULL)
+        {
+            fclose(fichier_forets);
+        }
         return 0;
     }
 
-    writeCampaignHeader(fa, c);
-    writeCampaignHeader(ff, c);
-    fprintf(fa, "foret;arbre;rameaux;hauteur;cime;extension;tronque;feuilles\n");
-    fprintf(ff, "foret;rameaux;cime_moy;extension_moy\n");
+    writeCampaignSettings(fichier_arbres, campagne);
+    writeCampaignSettings(fichier_forets, campagne);
+    fprintf(fichier_arbres, "foret;arbre;rameaux;hauteur;cime;extension;tronque;feuilles\n");
+    fprintf(fichier_forets, "foret;rameaux;cime_moy;extension_moy\n");
 
-    for (int r = 0; r < c.R; r++)
+    for (int numero_foret = 0; numero_foret < campagne.R; numero_foret++)
     {
-        t_foret f = createForest(c.K, c.E, H_MAX, c.A, P_MAX);
+        t_foret foret = createForest(campagne.K, campagne.E, NB_RANGEES, campagne.A, RAMEAUX_MAX);
 
-        plantForest(&f, c.graine + r, c.identique);
-        simulateForest(&f, c.S);
-        writeForestMeasures(fa, ff, &f, r);
-        if (c.sauver)
+        plantForest(&foret, campagne.graine + numero_foret, campagne.identique);
+        simulateForest(&foret, campagne.S);
+        writeForestMeasures(fichier_arbres, fichier_forets, &foret, numero_foret);
+        if (campagne.sauver)
         {
-            snprintf(nom, sizeof nom, "%s_foret_%d.txt", c.sortie, r);
-            ok = saveForest(&f, nom) && ok;
+            snprintf(nom_fichier, sizeof nom_fichier, "%s_foret_%d.txt", campagne.prefixe, numero_foret);
+            if (!saveForest(&foret, nom_fichier))
+            {
+                tout_est_ecrit = 0;
+            }
         }
-        freeForest(&f);
+        freeForest(&foret);
     }
 
-    fclose(fa);
-    fclose(ff);
+    fclose(fichier_arbres);
+    fclose(fichier_forets);
     printf("Duree : %.2f s\n", (double) (clock() - debut) / CLOCKS_PER_SEC);
 
-    return ok;
+    return tout_est_ecrit;
 }

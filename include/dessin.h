@@ -1,6 +1,6 @@
-/**
- * @file dessin.h
- * @brief Dessin d'un arbre de profil : SVG fixe, SVG animé, page HTML interactive.
+/*
+ * dessin.h
+ * Dessin d'un arbre de profil : SVG fixe, SVG animé, et page HTML interactive.
  *
  * L'échelle est choisie pour que l'arbre tienne dans l'image. Les fichiers s'ouvrent avec un navigateur.
  */
@@ -8,26 +8,27 @@
 #ifndef DESSIN_H
 #define DESSIN_H
 
-/* ---------------------------------------------------------------- inclusions */
+/* === Inclusions === */
 
 #include "arbre.h"
 
-/* ---------------------------------------------------------------- fonctions */
+/* === Fonctions === */
 
 /**
- * @brief dessin de profil de l'arbre
+ * @brief Dessine l'arbre de profil.
  */
 void drawSvg(t_rameau *pied, const char *nom_fichier);
 
 /**
- * @brief animation de la pousse, saison par saison (recharger la page pour la revoir)
- * @param duree_saison durée d'une saison, en secondes
+ * @brief Anime la pousse de l'arbre, saison par saison. Recharger la page permet de revoir l'animation.
+ * @param duree durée d'une saison, en secondes
  */
-void animateSvg(t_rameau *pied, const char *nom_fichier, double duree_saison);
+void animateSvg(t_rameau *pied, const char *nom_fichier, double duree);
 
 /**
- * @brief page HTML : l'arbre informatique (racine en haut, racine en bas) et l'arbre de profil ;
- *        survoler un rameau le met en évidence dans les trois vues (15 premières saisons seulement)
+ * @brief Écrit une page qui montre l'arbre de trois façons : l'arbre informatique racine en haut,
+ *        racine en bas, et l'arbre de profil. Survoler un rameau le met en évidence dans les trois vues.
+ *        Seules les 15 premières saisons sont dessinées.
  */
 void drawHtml(t_rameau *pied, const char *nom_fichier);
 

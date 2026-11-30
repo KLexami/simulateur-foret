@@ -78,4 +78,12 @@ src/main.c          le programme : les sous-commandes
 tests/              tests unitaires et tests de caractérisation (sorties comparées octet par octet)
 ```
 
-Chaque fichier suit le même ordre : inclusions, constantes, types, variables, prototypes, puis fonctions.
+## Conventions
+
+- Chaque fichier suit le même ordre : inclusions, constantes, types, variables, prototypes, puis fonctions.
+- Les fonctions gardent les noms anglais de l'API du cours (`growTree`, `readColumn`…) ; variables, champs et
+  types sont en français (`nb_rameaux`, `t_foret`). Un paramètre de sortie commence par `p_`.
+- Les lettres K, E, A, S et R sont celles du sujet ; toute autre valeur fixe est une constante nommée.
+- Accolades sur leur propre ligne, toujours, même autour d'une seule instruction.
+- Les commentaires sont au-dessus d'une fonction ou en haut d'un fichier, jamais en bout de ligne. Les en-têtes
+  documentent ce que fait chaque fonction ; les `.c` expliquent seulement ce que le code ne dit pas.

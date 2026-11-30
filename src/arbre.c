@@ -1,6 +1,9 @@
-/* arbre.c : l'arbre, la file de rameaux, les mesures d'un sous-arbre, lecture et écriture des fichiers */
+/*
+ * arbre.c
+ * Construction d'un arbre, file de rameaux, mesures récursives, lecture et écriture des fichiers.
+ */
 
-/* ---------------------------------------------------------------- inclusions */
+/* === Inclusions === */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,429 +11,462 @@
 
 #include "arbre.h"
 
-/* ---------------------------------------------------------------- types locaux */
+/* === Constantes === */
 
-/** @brief une ligne d'un fichier d'arbre : un rameau autre que le pied */
+#define CAPACITE_INITIALE_LECTURE 16
+#define NB_CHAMPS_PAR_LIGNE 7
+
+/* === Types === */
+
+/* Une ligne d'un fichier d'arbre : un rameau autre que le pied. */
 typedef struct s_ligne
 {
-    int num, saison, parent, gen, etat;
-    float dir, longueur;
+    int numero;
+    int saison;
+    int parent;
+    float direction;
+    float longueur;
+    int generation;
+    int etat;
 } t_ligne;
 
-/* ---------------------------------------------------------------- prototypes locaux */
+/* === Prototypes locaux === */
 
-static void *allocate(size_t taille, const char *qui);
-static void maxGen(t_rameau *r, int *p_max);
-static void maxY(t_rameau *r, float *p_max);
-static void extendX(t_rameau *r, float *p_xmin, float *p_xmax);
-static int readLine(FILE *f, t_ligne *l);
-static void storeByNumber(t_rameau *r, t_rameau **tab, int n);
+static void *allocate(size_t taille, const char *appelant);
+static void stopReading(const char *nom_fichier, const char *message);
+static void findMaxGeneration(t_rameau *rameau, int *p_max);
+static void findMaxAltitude(t_rameau *rameau, float *p_max);
+static void widenExtension(t_rameau *rameau, float *p_xmin, float *p_xmax);
+static int readLine(FILE *fichier, t_ligne *p_ligne);
+static void storeByNumber(t_rameau *rameau, t_rameau **par_numero, int nb_rameaux);
 
-/* ---------------------------------------------------------------- fonctions locales */
+/* === Fonctions locales === */
 
-/* malloc qui arrête le programme en cas d'échec */
-static void *allocate(size_t taille, const char *qui)
+/* malloc qui arrête le programme si la mémoire manque */
+static void *allocate(size_t taille, const char *appelant)
 {
-    void *p = malloc(taille);
+    void *zone = malloc(taille);
 
-    if (p == NULL)
+    if (zone == NULL)
     {
-        perror(qui);
+        perror(appelant);
         exit(EXIT_FAILURE);
     }
 
-    return p;
+    return zone;
 }
 
-/* *p_max devient la plus grande génération d'un rameau du sous-arbre de r, si elle le dépasse */
-static void maxGen(t_rameau *r, int *p_max)
+/* arrête le programme sur une erreur dans un fichier d'arbre */
+static void stopReading(const char *nom_fichier, const char *message)
 {
-    if (r->gen > *p_max)
-    {
-        *p_max = r->gen;
-    }
-    for (int i = 0; i < r->nb_fils; i++)
-    {
-        maxGen(r->p_fils[i], p_max);
-    }
+    fprintf(stderr, "%s : %s\n", nom_fichier, message);
+    exit(EXIT_FAILURE);
 }
 
-/* *p_max devient la plus grande altitude d'une extrémité du sous-arbre de r, si elle le dépasse */
-static void maxY(t_rameau *r, float *p_max)
+static void findMaxGeneration(t_rameau *rameau, int *p_max)
 {
-    if (r->y > *p_max)
+    if (rameau->generation > *p_max)
     {
-        *p_max = r->y;
+        *p_max = rameau->generation;
     }
-    for (int i = 0; i < r->nb_fils; i++)
+    for (int i = 0; i < rameau->nb_fils; i++)
     {
-        maxY(r->p_fils[i], p_max);
+        findMaxGeneration(rameau->fils[i], p_max);
     }
 }
 
-/* élargit [*p_xmin ; *p_xmax] aux abscisses des extrémités du sous-arbre de r */
-static void extendX(t_rameau *r, float *p_xmin, float *p_xmax)
+static void findMaxAltitude(t_rameau *rameau, float *p_max)
 {
-    if (r->x < *p_xmin)
+    if (rameau->y > *p_max)
     {
-        *p_xmin = r->x;
+        *p_max = rameau->y;
     }
-    else if (r->x > *p_xmax)
+    for (int i = 0; i < rameau->nb_fils; i++)
     {
-        *p_xmax = r->x;
-    }
-    for (int i = 0; i < r->nb_fils; i++)
-    {
-        extendX(r->p_fils[i], p_xmin, p_xmax);
+        findMaxAltitude(rameau->fils[i], p_max);
     }
 }
 
-/* lit la ligne suivante d'un fichier d'arbre ; 1 si elle a pu être lue, 0 sinon */
-static int readLine(FILE *f, t_ligne *l)
+static void widenExtension(t_rameau *rameau, float *p_xmin, float *p_xmax)
 {
-    return fscanf(f, "%d %d %d %f %f %d %d",
-                  &l->num, &l->saison, &l->parent, &l->dir, &l->longueur, &l->gen, &l->etat) == 7;
-}
-
-/* range r et ses descendants dans tab, à l'indice de leur numéro */
-static void storeByNumber(t_rameau *r, t_rameau **tab, int n)
-{
-    if (r->num >= 0 && r->num < n)
+    if (rameau->x < *p_xmin)
     {
-        tab[r->num] = r;
+        *p_xmin = rameau->x;
     }
-    for (int i = 0; i < r->nb_fils; i++)
+    else if (rameau->x > *p_xmax)
     {
-        storeByNumber(r->p_fils[i], tab, n);
+        *p_xmax = rameau->x;
+    }
+    for (int i = 0; i < rameau->nb_fils; i++)
+    {
+        widenExtension(rameau->fils[i], p_xmin, p_xmax);
     }
 }
 
-/* ---------------------------------------------------------------- construction */
-
-t_rameau *createBranch(float x, float y, float dir, float longueur, int saison, int gen, int num)
+/* lit la ligne suivante d'un fichier d'arbre ; renvoie 1 si elle a pu être lue, 0 sinon */
+static int readLine(FILE *fichier, t_ligne *p_ligne)
 {
-    t_rameau *r = allocate(sizeof(t_rameau), "createBranch");
+    int nb_lus = fscanf(fichier, "%d %d %d %f %f %d %d",
+                        &p_ligne->numero, &p_ligne->saison, &p_ligne->parent,
+                        &p_ligne->direction, &p_ligne->longueur, &p_ligne->generation, &p_ligne->etat);
 
-    r->num = num;
-    r->longueur = longueur;
-    r->x = x;
-    r->y = y;
-    r->dir = dir;
-    r->saison = saison;
-    r->gen = gen;
-    r->etat = BOURGEON;
-    r->nb_fils = 0;
-    r->p_fils = NULL;
+    return nb_lus == NB_CHAMPS_PAR_LIGNE;
+}
 
-    return r;
+/* range le rameau et tous ses descendants dans par_numero, chacun à l'indice de son numéro */
+static void storeByNumber(t_rameau *rameau, t_rameau **par_numero, int nb_rameaux)
+{
+    if (rameau->numero >= 0 && rameau->numero < nb_rameaux)
+    {
+        par_numero[rameau->numero] = rameau;
+    }
+    for (int i = 0; i < rameau->nb_fils; i++)
+    {
+        storeByNumber(rameau->fils[i], par_numero, nb_rameaux);
+    }
+}
+
+/* === Construction === */
+
+t_rameau *createBranch(float x, float y, float direction, float longueur, int saison, int generation, int numero)
+{
+    t_rameau *rameau = allocate(sizeof(t_rameau), "createBranch");
+
+    rameau->numero = numero;
+    rameau->longueur = longueur;
+    rameau->x = x;
+    rameau->y = y;
+    rameau->direction = direction;
+    rameau->saison = saison;
+    rameau->generation = generation;
+    rameau->etat = BOURGEON;
+    rameau->nb_fils = 0;
+    rameau->fils = NULL;
+
+    return rameau;
 }
 
 t_arbre createTree(float x, float y)
 {
-    t_arbre a;
+    t_arbre arbre;
 
-    a.pied = createBranch(x, y, 0.0f, y, 0, 0, 0);
-    a.nb_rameaux = 1;
+    arbre.pied = createBranch(x, y, 0.0f, y, 0, 0, 0);
+    arbre.nb_rameaux = 1;
 
-    return a;
+    return arbre;
 }
 
-t_rameau *growBranch(t_arbre *a, t_rameau *parent, int saison, float dir, float longueur)
+t_rameau *growBranch(t_arbre *arbre, t_rameau *parent, int saison, float direction, float longueur)
 {
-    /* l'extrémité du nouveau rameau part de celle du parent */
-    float x = parent->x + longueur * (float) sin(dir * PI / 180);
-    float y = parent->y + longueur * (float) cos(dir * PI / 180);
-    t_rameau *r = createBranch(x, y, dir, longueur, saison, parent->gen + 1, a->nb_rameaux);
+    double angle = direction * PI / DEGRES_PAR_DEMI_TOUR;
+    float x = parent->x + longueur * (float) sin(angle);
+    float y = parent->y + longueur * (float) cos(angle);
+    t_rameau *rameau = createBranch(x, y, direction, longueur, saison, parent->generation + 1, arbre->nb_rameaux);
 
     parent->etat = BOIS;
-    a->nb_rameaux++;
+    arbre->nb_rameaux++;
 
-    return r;
+    return rameau;
 }
 
-void freeBranches(t_rameau *r)
+void freeBranches(t_rameau *racine)
 {
-    for (int i = 0; i < r->nb_fils; i++)
+    for (int i = 0; i < racine->nb_fils; i++)
     {
-        freeBranches(r->p_fils[i]);
+        freeBranches(racine->fils[i]);
     }
-    free(r->p_fils);
-    free(r);
+    free(racine->fils);
+    free(racine);
 }
 
-/* ---------------------------------------------------------------- file */
+/* === File === */
 
-t_queue createEmptyQueue(void)
+t_file createEmptyQueue(void)
 {
-    t_queue q = {NULL, NULL};
+    t_file file;
 
-    return q;
+    file.tete = NULL;
+    file.queue = NULL;
+
+    return file;
 }
 
-int isEmptyQueue(t_queue q)
+int isEmptyQueue(t_file file)
 {
-    return q.head == NULL;
+    return file.tete == NULL;
 }
 
-void enqueue(t_queue *p_q, t_rameau *r)
+void enqueue(t_file *p_file, t_rameau *rameau)
 {
-    t_qcell *nouv = allocate(sizeof(t_qcell), "enqueue");
+    t_cellule *nouvelle = allocate(sizeof(t_cellule), "enqueue");
 
-    nouv->data = r;
-    nouv->next = NULL;
-    if (isEmptyQueue(*p_q))
+    nouvelle->rameau = rameau;
+    nouvelle->suivante = NULL;
+    if (isEmptyQueue(*p_file))
     {
-        p_q->head = nouv;
+        p_file->tete = nouvelle;
     }
     else
     {
-        p_q->tail->next = nouv;
+        p_file->queue->suivante = nouvelle;
     }
-    p_q->tail = nouv;
+    p_file->queue = nouvelle;
 }
 
-t_rameau *dequeue(t_queue *p_q)
+t_rameau *dequeue(t_file *p_file)
 {
-    t_qcell *tete = p_q->head;
-    t_rameau *res = NULL;
+    t_cellule *tete = p_file->tete;
+    t_rameau *rameau;
 
-    if (tete != NULL)
+    if (tete == NULL)
     {
-        res = tete->data;
-        p_q->head = tete->next;
-        if (p_q->head == NULL)
+        return NULL;
+    }
+
+    rameau = tete->rameau;
+    p_file->tete = tete->suivante;
+    if (p_file->tete == NULL)
+    {
+        p_file->queue = NULL;
+    }
+    free(tete);
+
+    return rameau;
+}
+
+void clearQueue(t_file *p_file)
+{
+    while (!isEmptyQueue(*p_file))
+    {
+        dequeue(p_file);
+    }
+}
+
+/* === Mesures === */
+
+int countBranches(t_rameau *racine)
+{
+    int nb_rameaux = 1;
+
+    for (int i = 0; i < racine->nb_fils; i++)
+    {
+        nb_rameaux += countBranches(racine->fils[i]);
+    }
+
+    return nb_rameaux;
+}
+
+int countLeaves(t_rameau *racine)
+{
+    int nb_feuilles = 0;
+
+    if (racine->nb_fils == 0)
+    {
+        nb_feuilles = 1;
+    }
+    for (int i = 0; i < racine->nb_fils; i++)
+    {
+        nb_feuilles += countLeaves(racine->fils[i]);
+    }
+
+    return nb_feuilles;
+}
+
+int computeHeight(t_rameau *racine)
+{
+    int hauteur = racine->generation;
+
+    findMaxGeneration(racine, &hauteur);
+
+    return hauteur;
+}
+
+float computeTop(t_rameau *racine)
+{
+    float cime = racine->y;
+
+    findMaxAltitude(racine, &cime);
+
+    return cime;
+}
+
+void computeExtension(t_rameau *racine, float *p_xmin, float *p_xmax)
+{
+    *p_xmin = racine->x;
+    *p_xmax = racine->x;
+    widenExtension(racine, p_xmin, p_xmax);
+}
+
+/* === Fichiers et affichage === */
+
+/*
+ * Parcours en largeur. Un rameau ne connaît pas son père : on écrit donc chaque fils
+ * au moment où l'on traite son père.
+ */
+void writeTree(FILE *fichier, t_rameau *pied)
+{
+    t_file a_traiter = createEmptyQueue();
+
+    fprintf(fichier, "%.2f %.2f\n", pied->x, pied->y);
+
+    enqueue(&a_traiter, pied);
+    while (!isEmptyQueue(a_traiter))
+    {
+        t_rameau *parent = dequeue(&a_traiter);
+
+        for (int i = 0; i < parent->nb_fils; i++)
         {
-            p_q->tail = NULL;
-        }
-        free(tete);
-    }
+            t_rameau *fils = parent->fils[i];
 
-    return res;
-}
-
-void clearQueue(t_queue *p_q)
-{
-    while (!isEmptyQueue(*p_q))
-    {
-        dequeue(p_q);
-    }
-}
-
-/* ---------------------------------------------------------------- mesures */
-
-int countBranches(t_rameau *r)
-{
-    int res = 1;
-
-    for (int i = 0; i < r->nb_fils; i++)
-    {
-        res += countBranches(r->p_fils[i]);
-    }
-
-    return res;
-}
-
-int countBuds(t_rameau *r)
-{
-    int res = (r->nb_fils == 0);
-
-    for (int i = 0; i < r->nb_fils; i++)
-    {
-        res += countBuds(r->p_fils[i]);
-    }
-
-    return res;
-}
-
-int computeHeight(t_rameau *r)
-{
-    int res = r->gen;
-
-    maxGen(r, &res);
-
-    return res;
-}
-
-float computeTop(t_rameau *r)
-{
-    float res = r->y;
-
-    maxY(r, &res);
-
-    return res;
-}
-
-void computeExtension(t_rameau *r, float *p_xmin, float *p_xmax)
-{
-    *p_xmin = r->x;
-    *p_xmax = r->x;
-    extendX(r, p_xmin, p_xmax);
-}
-
-/* ---------------------------------------------------------------- fichiers et affichage */
-
-void writeTree(FILE *f, t_rameau *pied)
-{
-    t_queue q = createEmptyQueue();
-
-    fprintf(f, "%.2f %.2f\n", pied->x, pied->y);
-
-    /* parcours en largeur : un rameau ne connaît pas son père, on écrit chaque fils quand on traite son père */
-    enqueue(&q, pied);
-    while (!isEmptyQueue(q))
-    {
-        t_rameau *r = dequeue(&q);
-
-        for (int i = 0; i < r->nb_fils; i++)
-        {
-            t_rameau *fils = r->p_fils[i];
-
-            fprintf(f, "%d %d %d %.2f %.2f %d %d\n",
-                    fils->num, fils->saison, r->num, fils->dir, fils->longueur, fils->gen, (int) fils->etat);
-            enqueue(&q, fils);
+            fprintf(fichier, "%d %d %d %.2f %.2f %d %d\n",
+                    fils->numero, fils->saison, parent->numero,
+                    fils->direction, fils->longueur, fils->generation, (int) fils->etat);
+            enqueue(&a_traiter, fils);
         }
     }
 }
 
-int saveTree(t_arbre a, const char *nom_fichier)
+int saveTree(t_arbre arbre, const char *nom_fichier)
 {
-    FILE *f = fopen(nom_fichier, "wt");
+    FILE *fichier = fopen(nom_fichier, "wt");
 
-    if (f == NULL)
+    if (fichier == NULL)
     {
         perror(nom_fichier);
         return 0;
     }
-    writeTree(f, a.pied);
-    fclose(f);
+    writeTree(fichier, arbre.pied);
+    fclose(fichier);
 
     return 1;
 }
 
+/*
+ * Dans un fichier écrit en largeur, les fils d'un même rameau sont sur des lignes consécutives :
+ * on lit d'abord tout le groupe de frères, pour connaître leur nombre avant d'allouer le tableau de fils.
+ *
+ * deja_lus contient les rameaux lus, dans l'ordre du fichier. Un parent apparaît toujours après les parents
+ * des lignes précédentes : les rameaux avant premier_parent ne peuvent donc plus avoir de fils.
+ */
 t_arbre readTree(const char *nom_fichier)
 {
-    FILE *f = fopen(nom_fichier, "rt");
-    float x, y;
-    t_arbre a;
-    int capacite = 16, tete = 0, fin = 0;
-    t_rameau **file;
-    t_ligne l;
-    int lu;
+    FILE *fichier = fopen(nom_fichier, "rt");
+    t_arbre arbre;
+    float x_pied, y_pied;
+    t_rameau **deja_lus;
+    int capacite = CAPACITE_INITIALE_LECTURE;
+    int nb_lus = 0;
+    int premier_parent = 0;
+    t_ligne ligne;
+    int ligne_lue;
 
-    if (f == NULL)
+    if (fichier == NULL)
     {
         perror(nom_fichier);
         exit(EXIT_FAILURE);
     }
-    if (fscanf(f, "%f %f", &x, &y) != 2)
+    if (fscanf(fichier, "%f %f", &x_pied, &y_pied) != 2)
     {
-        fprintf(stderr, "%s : position du pied illisible\n", nom_fichier);
-        exit(EXIT_FAILURE);
+        stopReading(nom_fichier, "position du pied illisible");
     }
-    a = createTree(x, y);
 
-    /* rameaux déjà lus, dans l'ordre du parcours en largeur : file[tete .. fin - 1] peuvent encore être parents */
-    file = allocate(capacite * sizeof(t_rameau *), "readTree");
-    file[fin++] = a.pied;
+    arbre = createTree(x_pied, y_pied);
+    deja_lus = allocate(capacite * sizeof(t_rameau *), "readTree");
+    deja_lus[nb_lus++] = arbre.pied;
 
-    lu = readLine(f, &l);
-    while (lu)
+    ligne_lue = readLine(fichier, &ligne);
+    while (ligne_lue)
     {
-        /* les fils d'un même rameau sont sur des lignes consécutives : on lit le groupe avant d'allouer p_fils */
-        int parent = l.parent, nb = 0;
-        t_ligne groupe[NB_FILS_MAX];
-        t_rameau *p;
+        int numero_parent = ligne.parent;
+        t_ligne freres[NB_FILS_MAX];
+        int nb_freres = 0;
+        t_rameau *parent;
 
-        while (lu && l.parent == parent)
+        while (ligne_lue && ligne.parent == numero_parent)
         {
-            if (nb == NB_FILS_MAX)
+            if (nb_freres == NB_FILS_MAX)
             {
-                fprintf(stderr, "%s : le rameau %d a plus de %d fils\n", nom_fichier, parent, NB_FILS_MAX);
-                exit(EXIT_FAILURE);
+                stopReading(nom_fichier, "un rameau a trop de fils");
             }
-            groupe[nb++] = l;
-            lu = readLine(f, &l);
+            freres[nb_freres++] = ligne;
+            ligne_lue = readLine(fichier, &ligne);
         }
 
-        /* les rameaux passés en tête de file n'auront plus de fils */
-        while (tete < fin && file[tete]->num != parent)
+        while (premier_parent < nb_lus && deja_lus[premier_parent]->numero != numero_parent)
         {
-            tete++;
+            premier_parent++;
         }
-        if (tete == fin || file[tete]->nb_fils > 0)
+        if (premier_parent == nb_lus || deja_lus[premier_parent]->nb_fils > 0)
         {
-            fprintf(stderr, "%s : parent %d du rameau %d introuvable (fichier pas en largeur ?)\n",
-                    nom_fichier, parent, groupe[0].num);
-            exit(EXIT_FAILURE);
+            stopReading(nom_fichier, "parent introuvable (le fichier n'est pas écrit en largeur ?)");
         }
 
-        p = file[tete];
-        p->p_fils = allocate(nb * sizeof(t_rameau *), "readTree");
-        for (int i = 0; i < nb; i++)
+        parent = deja_lus[premier_parent];
+        parent->fils = allocate(nb_freres * sizeof(t_rameau *), "readTree");
+        for (int i = 0; i < nb_freres; i++)
         {
-            t_rameau *r = growBranch(&a, p, groupe[i].saison, groupe[i].dir, groupe[i].longueur);
+            t_rameau *rameau = growBranch(&arbre, parent, freres[i].saison, freres[i].direction, freres[i].longueur);
 
-            /* numéro, génération et état : ceux du fichier */
-            r->num = groupe[i].num;
-            r->gen = groupe[i].gen;
-            r->etat = (groupe[i].etat == BOIS) ? BOIS : BOURGEON;
-            p->p_fils[i] = r;
-            p->nb_fils++;
+            rameau->numero = freres[i].numero;
+            rameau->generation = freres[i].generation;
+            rameau->etat = (freres[i].etat == BOIS) ? BOIS : BOURGEON;
+            parent->fils[i] = rameau;
+            parent->nb_fils++;
 
-            if (fin == capacite)
+            if (nb_lus == capacite)
             {
-                t_rameau **plus_grande;
-
                 capacite *= 2;
-                plus_grande = realloc(file, capacite * sizeof(t_rameau *));
-                if (plus_grande == NULL)
+                deja_lus = realloc(deja_lus, capacite * sizeof(t_rameau *));
+                if (deja_lus == NULL)
                 {
                     perror("readTree");
                     exit(EXIT_FAILURE);
                 }
-                file = plus_grande;
             }
-            file[fin++] = r;
+            deja_lus[nb_lus++] = rameau;
         }
     }
-    free(file);
-    fclose(f);
 
-    return a;
+    free(deja_lus);
+    fclose(fichier);
+
+    return arbre;
 }
 
-void displayTree(t_arbre a)
+void displayTree(t_arbre arbre)
 {
-    t_rameau **tab = calloc(a.nb_rameaux, sizeof(t_rameau *));
+    t_rameau **par_numero = calloc(arbre.nb_rameaux, sizeof(t_rameau *));
 
-    if (tab == NULL)
+    if (par_numero == NULL)
     {
         perror("displayTree");
         exit(EXIT_FAILURE);
     }
-    storeByNumber(a.pied, tab, a.nb_rameaux);
+    storeByNumber(arbre.pied, par_numero, arbre.nb_rameaux);
 
-    printf("Arbre : %d rameaux\n", a.nb_rameaux);
-    for (int i = 0; i < a.nb_rameaux; i++)
+    printf("Arbre : %d rameaux\n", arbre.nb_rameaux);
+    for (int numero = 0; numero < arbre.nb_rameaux; numero++)
     {
-        t_rameau *r = tab[i];
+        t_rameau *rameau = par_numero[numero];
 
-        if (r == NULL)
+        if (rameau == NULL)
         {
-            printf("Rameau %d absent\n", i);
+            printf("Rameau %d absent\n", numero);
             continue;
         }
         printf("Rameau %d (saison %d, generation %d, %s) (%.2f ; %.2f)",
-               r->num, r->saison, r->gen, r->etat == BOIS ? "bois" : "bourgeon", r->x, r->y);
-        if (r->nb_fils > 0)
+               rameau->numero, rameau->saison, rameau->generation,
+               rameau->etat == BOIS ? "bois" : "bourgeon", rameau->x, rameau->y);
+        if (rameau->nb_fils > 0)
         {
             printf(" fils");
-            for (int j = 0; j < r->nb_fils; j++)
+            for (int i = 0; i < rameau->nb_fils; i++)
             {
-                printf(" -> %d", r->p_fils[j]->num);
+                printf(" -> %d", rameau->fils[i]->numero);
             }
         }
         printf("\n");
     }
-    free(tab);
+
+    free(par_numero);
 }

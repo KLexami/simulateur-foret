@@ -1,37 +1,60 @@
-/* dessin.c : dessin d'un arbre de profil, au format SVG (fixe ou animé) et HTML (interactif)
+/*
+ * dessin.c
+ * Dessin d'un arbre de profil : SVG fixe, SVG animé, et page HTML interactive.
  *
- * Constantes :
- * - LARGEUR_MAX, HAUTEUR_MAX : taille maximale de l'image, en pixels ; MARGE : marge autour de l'arbre ;
- * - SAISON_MAX_HTML : drawHtml ne dessine que les rameaux des 15 premières saisons.
- *
- * Variables : echelle, xmin, xmax, ymax, largeur_image, hauteur_image et saison_max sont les paramètres du
- * passage des coordonnées de l'arbre aux pixels de l'image ; duree est la durée d'une saison d'animateSvg,
- * en secondes. Dans une animation, la dernière saison reste affichée. */
+ * Toutes les fonctions de dessin partagent le passage des coordonnées de l'arbre aux pixels de l'image :
+ * le cadre de l'arbre (xmin, xmax, ymax), l'échelle et la taille de l'image, calculés par startImage.
+ */
 
-/* ---------------------------------------------------------------- inclusions */
+/* === Inclusions === */
 
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "dessin.h"
 
-/* ---------------------------------------------------------------- constantes */
+/* === Constantes === */
 
+/* Taille maximale de l'image et marge autour du dessin, en pixels. */
 #define LARGEUR_MAX 1200
 #define HAUTEUR_MAX 900
 #define MARGE 20
+
+/* Échelle de départ, et place laissée autour de l'arbre, en unités de longueur. */
+#define PIXELS_PAR_UNITE 50
+#define MARGE_AUTOUR_ARBRE 0.5f
+
+/* Au-dessus de cette échelle, les traits et les bourgeons sont dessinés plus gros. */
+#define ECHELLE_GRAND_DESSIN 25
+#define EPAISSEUR_TRAIT_LARGE 3.0f
+#define EPAISSEUR_TRAIT_FIN 1.0f
+#define RAYON_BOURGEON_LARGE 5.0f
+#define RAYON_BOURGEON_FIN 2.0f
+
+#define COULEUR_BOIS "rgb(122,82,48)"
+#define COULEUR_BOURGEON "rgb(58,154,58)"
+#define COULEUR_SOL "rgb(150,150,150)"
+
+/* Animation : durée d'apparition d'un bourgeon, et compteur de saisons en haut à gauche. */
+#define DUREE_APPARITION "0.01s"
+#define X_COMPTEUR 10
+#define Y_COMPTEUR 25
+#define TAILLE_COMPTEUR 18
+
+/* Au-delà de cette saison, la page HTML devient illisible : les rameaux plus récents n'y sont pas dessinés. */
 #define SAISON_MAX_HTML 15
 
-/* ---------------------------------------------------------------- variables */
+/* === Variables === */
 
-static float echelle, xmin, xmax, ymax;
-static int largeur_image, hauteur_image, saison_max;
-static double duree;
+static float echelle;
+static float xmin, xmax, ymax;
+static int largeur_image, hauteur_image;
+static int saison_max;
+static double duree_saison;
 
-/* ---------------------------------------------------------------- gabarits de la page HTML */
+/* === Page HTML : le début, jusqu'à l'ouverture du script, puis la fin du script et de la page === */
 
-/* début de la page, jusqu'à l'ouverture du script */
-static const char *html_debut =
+static const char *const DEBUT_PAGE_HTML =
     "<!DOCTYPE html>\n"
     "<html lang=\"fr\">\n"
     "<head>\n"
@@ -129,8 +152,7 @@ static const char *html_debut =
     "</div>\n"
     "<script>\n";
 
-/* fin du script et de la page */
-static const char *html_fin =
+static const char *const FIN_PAGE_HTML =
     "(function () {\n"
     "  const racine = document.getElementById('arbres-lies');\n"
     "  const NS = 'http://www.w3.org/2000/svg';\n"
@@ -295,268 +317,313 @@ static const char *html_fin =
     "</body>\n"
     "</html>\n";
 
-/* ---------------------------------------------------------------- prototypes locaux */
+/* === Prototypes locaux === */
 
-static float px(float x);
-static float py(float y);
-static void updateBounds(t_rameau *r);
-static void startImage(FILE *f, t_rameau *pied);
-static void drawBranch(FILE *f, t_rameau *r, float rayon);
-static void writeAnimatedSegment(FILE *f, float x1, float y1, float x2, float y2, int s);
-static void animateBranch(FILE *f, t_rameau *r, float rayon);
-static int writeBranchesHtml(FILE *f, t_rameau *r);
+static float toPixelX(float x);
+static float toPixelY(float y);
+static void widenBounds(t_rameau *rameau);
+static void startImage(FILE *fichier, t_rameau *pied);
+static float strokeWidth(void);
+static float budRadius(void);
+static void drawBranch(FILE *fichier, t_rameau *rameau, float rayon);
+static void writeAnimatedSegment(FILE *fichier, float x1, float y1, float x2, float y2, int saison);
+static void animateBranch(FILE *fichier, t_rameau *rameau, float rayon);
+static int writeBranchesHtml(FILE *fichier, t_rameau *rameau);
 
-/* ---------------------------------------------------------------- fonctions */
+/* === Passage aux pixels === */
 
-static float px(float x)
+static float toPixelX(float x)
 {
     return MARGE + echelle * (x - xmin);
 }
 
-// l'axe vertical du SVG va vers le bas
-static float py(float y)
+/* Dans un SVG, l'axe vertical est orienté vers le bas. */
+static float toPixelY(float y)
 {
     return hauteur_image - MARGE - echelle * y;
 }
 
-/* agrandit si besoin le rectangle [xmin ; xmax] x [0 ; ymax] pour qu'il contienne
-   l'extrémité de r et celles de tous ses descendants, et note la dernière saison (fonction récursive) */
-static void updateBounds(t_rameau *r)
+/*
+ * Agrandit le cadre [xmin ; xmax] × [0 ; ymax] pour qu'il contienne le rameau et ses descendants,
+ * et retient la dernière saison.
+ */
+static void widenBounds(t_rameau *rameau)
 {
-    if (r->x < xmin)
+    if (rameau->x < xmin)
     {
-        xmin = r->x;
+        xmin = rameau->x;
     }
-    if (r->x > xmax)
+    if (rameau->x > xmax)
     {
-        xmax = r->x;
+        xmax = rameau->x;
     }
-    if (r->y > ymax)
+    if (rameau->y > ymax)
     {
-        ymax = r->y;
+        ymax = rameau->y;
     }
-    if (r->saison > saison_max)
+    if (rameau->saison > saison_max)
     {
-        saison_max = r->saison;
+        saison_max = rameau->saison;
     }
-    for (int i = 0; i < r->nb_fils; i++)
+    for (int i = 0; i < rameau->nb_fils; i++)
     {
-        updateBounds(r->p_fils[i]);
+        widenBounds(rameau->fils[i]);
     }
 }
 
-/* calcule l'échelle et la taille de l'image, puis écrit le début du fichier SVG (fond blanc et sol) */
-static void startImage(FILE *f, t_rameau *pied)
+/*
+ * Calcule le cadre de l'arbre (le pied part du sol), puis l'échelle : PIXELS_PAR_UNITE au plus, et moins
+ * si l'image dépasserait la taille maximale. Écrit enfin le début du SVG : le fond blanc et le sol.
+ */
+static void startImage(FILE *fichier, t_rameau *pied)
 {
-    // 1. rectangle qui contient l'arbre (le pied part du sol, au point (x ; 0))
-    xmin = xmax = pied->x;
+    int largeur_utile = LARGEUR_MAX - 2 * MARGE;
+    int hauteur_utile = HAUTEUR_MAX - 2 * MARGE;
+
+    xmin = pied->x;
+    xmax = pied->x;
     ymax = pied->y;
     saison_max = 0;
-    updateBounds(pied);
-    xmin -= 0.5f;
-    xmax += 0.5f;
-    ymax += 0.5f;
-    // 2. échelle : 50 pixels par unité de longueur au plus, et l'image ne dépasse pas la taille maximale
-    echelle = 50;
-    if (echelle * (xmax - xmin) > LARGEUR_MAX - 2 * MARGE)
+    widenBounds(pied);
+    xmin -= MARGE_AUTOUR_ARBRE;
+    xmax += MARGE_AUTOUR_ARBRE;
+    ymax += MARGE_AUTOUR_ARBRE;
+
+    echelle = PIXELS_PAR_UNITE;
+    if (echelle * (xmax - xmin) > largeur_utile)
     {
-        echelle = (LARGEUR_MAX - 2 * MARGE) / (xmax - xmin);
+        echelle = largeur_utile / (xmax - xmin);
     }
-    if (echelle * ymax > HAUTEUR_MAX - 2 * MARGE)
+    if (echelle * ymax > hauteur_utile)
     {
-        echelle = (HAUTEUR_MAX - 2 * MARGE) / ymax;
+        echelle = hauteur_utile / ymax;
     }
     largeur_image = (int) (echelle * (xmax - xmin)) + 2 * MARGE;
     hauteur_image = (int) (echelle * ymax) + 2 * MARGE;
-    // 3. début de l'image : le fond et le sol
-    fprintf(f, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\">\n", largeur_image, hauteur_image);
-    fprintf(f, "<rect width=\"100%%\" height=\"100%%\" fill=\"white\"/>\n");
-    fprintf(f, "<line x1=\"0\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"rgb(150,150,150)\" stroke-width=\"1\"/>\n",
-            py(0), largeur_image, py(0));
+
+    fprintf(fichier, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\">\n",
+            largeur_image, hauteur_image);
+    fprintf(fichier, "<rect width=\"100%%\" height=\"100%%\" fill=\"white\"/>\n");
+    fprintf(fichier, "<line x1=\"0\" y1=\"%.1f\" x2=\"%d\" y2=\"%.1f\" stroke=\"%s\" stroke-width=\"1\"/>\n",
+            toPixelY(0), largeur_image, toPixelY(0), COULEUR_SOL);
 }
 
-/* ======================= dessin fixe ======================= */
-
-/* dessine les segments qui vont de l'extrémité de r à celles de ses fils,
-   puis dessine de la même façon chacun des fils (fonction récursive) ; un bourgeon est un petit disque vert */
-static void drawBranch(FILE *f, t_rameau *r, float rayon)
+/* Un grand arbre est dessiné à petite échelle : ses traits et ses bourgeons sont alors plus fins. */
+static float strokeWidth(void)
 {
-    for (int i = 0; i < r->nb_fils; i++)
+    return echelle > ECHELLE_GRAND_DESSIN ? EPAISSEUR_TRAIT_LARGE : EPAISSEUR_TRAIT_FIN;
+}
+
+static float budRadius(void)
+{
+    return echelle > ECHELLE_GRAND_DESSIN ? RAYON_BOURGEON_LARGE : RAYON_BOURGEON_FIN;
+}
+
+/* === Dessin fixe === */
+
+/*
+ * Dessine les segments qui vont du rameau à chacun de ses fils, puis les fils eux-mêmes.
+ * Un bourgeon est un disque vert.
+ */
+static void drawBranch(FILE *fichier, t_rameau *rameau, float rayon)
+{
+    for (int i = 0; i < rameau->nb_fils; i++)
     {
-        t_rameau *fils = r->p_fils[i];
-        fprintf(f, "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\"/>\n",
-                px(r->x), py(r->y), px(fils->x), py(fils->y));
-        drawBranch(f, fils, rayon);
+        t_rameau *fils = rameau->fils[i];
+
+        fprintf(fichier, "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\"/>\n",
+                toPixelX(rameau->x), toPixelY(rameau->y), toPixelX(fils->x), toPixelY(fils->y));
+        drawBranch(fichier, fils, rayon);
     }
-    if (r->etat == BOURGEON)
+    if (rameau->etat == BOURGEON)
     {
-        fprintf(f, "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"rgb(58,154,58)\" stroke=\"none\"/>\n",
-                px(r->x), py(r->y), rayon);
+        fprintf(fichier, "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\" stroke=\"none\"/>\n",
+                toPixelX(rameau->x), toPixelY(rameau->y), rayon, COULEUR_BOURGEON);
     }
 }
 
 void drawSvg(t_rameau *pied, const char *nom_fichier)
 {
-    FILE *f = fopen(nom_fichier, "wt");
-    if (f == NULL)
+    FILE *fichier = fopen(nom_fichier, "wt");
+
+    if (fichier == NULL)
     {
-        perror("Impossible de creer le fichier SVG");
+        perror(nom_fichier);
         return;
     }
-    startImage(f, pied);
-    float epaisseur = echelle > 25 ? 3.0f : 1.0f;
-    float rayon = echelle > 25 ? 5.0f : 2.0f;
-    fprintf(f, "<g stroke=\"rgb(122,82,48)\" stroke-width=\"%.1f\" stroke-linecap=\"round\">\n", epaisseur);
-    fprintf(f, "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\"/>\n",
-            px(pied->x), py(0), px(pied->x), py(pied->y));
-    drawBranch(f, pied, rayon);
-    fprintf(f, "</g>\n</svg>\n");
-    fclose(f);
+
+    startImage(fichier, pied);
+    fprintf(fichier, "<g stroke=\"%s\" stroke-width=\"%.1f\" stroke-linecap=\"round\">\n", COULEUR_BOIS, strokeWidth());
+    fprintf(fichier, "  <line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\"/>\n",
+            toPixelX(pied->x), toPixelY(0), toPixelX(pied->x), toPixelY(pied->y));
+    drawBranch(fichier, pied, budRadius());
+    fprintf(fichier, "</g>\n</svg>\n");
+
+    fclose(fichier);
 }
 
-/* ======================= dessin animé =======================
-   Pendant toute la saison s (entre les instants s x duree et (s + 1) x duree, en secondes), les rameaux
-   apparus à la saison s « poussent » : leur segment s'allonge régulièrement, sans pause d'une saison
-   à la suivante. Un bourgeon apparaît quand son rameau a fini de pousser, et disparaît quand son
-   premier fils a fini de pousser (les bourgeons des nouveaux rameaux prennent alors le relais).
-   Les animations sont écrites en CSS, dans l'élément <style> du fichier SVG :
-   - classe "r" : le segment est dessiné en pointillés (un seul trait, de la longueur du segment)
-     décalés de toute leur longueur, donc invisible ; l'animation « pousse » ramène le décalage à 0 ;
-   - classes "b" (bourgeon) et "t" (compteur de saisons) : invisibles au départ ; « apparait » les rend
-     visibles, puis « disparait » les cache ; la classe "dernier" (bourgeons de la fin, dernière saison)
-     n'a que l'animation « apparait ». */
+/* === Dessin animé ===
+ *
+ * Pendant la saison s, c'est-à-dire entre les instants s × duree_saison et (s + 1) × duree_saison, les rameaux
+ * apparus à la saison s poussent : leur segment s'allonge régulièrement. Un bourgeon apparaît quand son rameau
+ * a fini de pousser, et disparaît quand son premier fils a fini de pousser.
+ *
+ * Les animations sont en CSS, dans l'élément <style> du SVG :
+ * - classe "r" : un segment, tracé comme un seul pointillé de sa longueur et décalé de toute cette longueur,
+ *   donc invisible au départ ; l'animation « pousse » ramène le décalage à 0 ;
+ * - classes "b" (bourgeon) et "t" (compteur de saisons) : invisibles au départ, « apparait » les montre
+ *   et « disparait » les cache ; la classe "dernier" n'a que « apparait », pour ce qui reste affiché à la fin.
+ */
 
-
-/* écrit le segment qui va de (x1 ; y1) à (x2 ; y2), qui pousse pendant la saison s */
-static void writeAnimatedSegment(FILE *f, float x1, float y1, float x2, float y2, int s)
+/* le segment de (x1 ; y1) à (x2 ; y2), qui pousse pendant la saison donnée */
+static void writeAnimatedSegment(FILE *fichier, float x1, float y1, float x2, float y2, int saison)
 {
-    fprintf(f, "  <path class=\"r\" pathLength=\"1\" style=\"animation-delay:%.2fs\" d=\"M%.1f %.1f L%.1f %.1f\"/>\n",
-            s * duree, px(x1), py(y1), px(x2), py(y2));
+    fprintf(fichier, "  <path class=\"r\" pathLength=\"1\" style=\"animation-delay:%.2fs\" "
+                     "d=\"M%.1f %.1f L%.1f %.1f\"/>\n",
+            saison * duree_saison, toPixelX(x1), toPixelY(y1), toPixelX(x2), toPixelY(y2));
 }
 
-/* écrit les segments vers les fils de r et les bourgeons, puis s'appelle pour chacun des fils (fonction récursive) */
-static void animateBranch(FILE *f, t_rameau *r, float rayon)
+/* Les segments vers les fils du rameau et leurs descendants, puis le bourgeon du rameau. */
+static void animateBranch(FILE *fichier, t_rameau *rameau, float rayon)
 {
-    for (int i = 0; i < r->nb_fils; i++)
+    double apparition = (rameau->saison + 1) * duree_saison;
+
+    for (int i = 0; i < rameau->nb_fils; i++)
     {
-        t_rameau *fils = r->p_fils[i];
-        writeAnimatedSegment(f, r->x, r->y, fils->x, fils->y, fils->saison);
-        animateBranch(f, fils, rayon);
+        t_rameau *fils = rameau->fils[i];
+
+        writeAnimatedSegment(fichier, rameau->x, rameau->y, fils->x, fils->y, fils->saison);
+        animateBranch(fichier, fils, rayon);
     }
-    // le bourgeon de r : visible de la fin de la pousse de r jusqu'à la fin de la pousse de son premier fils
-    double debut = (r->saison + 1) * duree;
-    if (r->nb_fils == 0)
+
+    if (rameau->nb_fils == 0)
     {
-        fprintf(f, "  <circle class=\"b dernier\" style=\"animation-delay:%.2fs\" cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\"/>\n",
-                debut, px(r->x), py(r->y), rayon);
+        fprintf(fichier, "  <circle class=\"b dernier\" style=\"animation-delay:%.2fs\" "
+                         "cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\"/>\n",
+                apparition, toPixelX(rameau->x), toPixelY(rameau->y), rayon);
     }
     else
     {
-        fprintf(f, "  <circle class=\"b\" style=\"animation-delay:%.2fs, %.2fs\" cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\"/>\n",
-                debut, (r->p_fils[0]->saison + 1) * duree, px(r->x), py(r->y), rayon);
+        double disparition = (rameau->fils[0]->saison + 1) * duree_saison;
+
+        fprintf(fichier, "  <circle class=\"b\" style=\"animation-delay:%.2fs, %.2fs\" "
+                         "cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\"/>\n",
+                apparition, disparition, toPixelX(rameau->x), toPixelY(rameau->y), rayon);
     }
 }
 
-void animateSvg(t_rameau *pied, const char *nom_fichier, double duree_saison)
+void animateSvg(t_rameau *pied, const char *nom_fichier, double duree)
 {
-    FILE *f = fopen(nom_fichier, "wt");
-    if (f == NULL)
+    FILE *fichier = fopen(nom_fichier, "wt");
+
+    if (fichier == NULL)
     {
-        perror("Impossible de creer le fichier SVG");
+        perror(nom_fichier);
         return;
     }
-    duree = duree_saison;
-    startImage(f, pied);
-    float epaisseur = echelle > 25 ? 3.0f : 1.0f;
-    float rayon = echelle > 25 ? 5.0f : 2.0f;
-    // les animations
-    fprintf(f, "<style>\n");
-    fprintf(f, "  .r { fill: none; stroke-dasharray: 1 1; stroke-dashoffset: 1;\n");
-    fprintf(f, "       animation: pousse %.2fs linear forwards; }\n", duree);
-    fprintf(f, "  .b, .t { opacity: 0; animation: apparait 0.01s forwards, disparait 0.01s forwards; }\n");
-    fprintf(f, "  .dernier { animation: apparait 0.01s forwards; }\n");
-    fprintf(f, "  .b { fill: rgb(58,154,58); stroke: none; }\n");
-    fprintf(f, "  @keyframes pousse    { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }\n");
-    fprintf(f, "  @keyframes apparait  { from { opacity: 0; } to { opacity: 1; } }\n");
-    fprintf(f, "  @keyframes disparait { from { opacity: 1; } to { opacity: 0; } }\n");
-    fprintf(f, "</style>\n");
-    // le compteur de saisons, en haut à gauche : « Saison s » est affiché pendant la saison s
-    for (int s = 0; s <= saison_max; s++)
+
+    duree_saison = duree;
+    startImage(fichier, pied);
+
+    fprintf(fichier, "<style>\n");
+    fprintf(fichier, "  .r { fill: none; stroke-dasharray: 1 1; stroke-dashoffset: 1;\n");
+    fprintf(fichier, "       animation: pousse %.2fs linear forwards; }\n", duree_saison);
+    fprintf(fichier, "  .b, .t { opacity: 0; animation: apparait %s forwards, disparait %s forwards; }\n",
+            DUREE_APPARITION, DUREE_APPARITION);
+    fprintf(fichier, "  .dernier { animation: apparait %s forwards; }\n", DUREE_APPARITION);
+    fprintf(fichier, "  .b { fill: %s; stroke: none; }\n", COULEUR_BOURGEON);
+    fprintf(fichier, "  @keyframes pousse    { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }\n");
+    fprintf(fichier, "  @keyframes apparait  { from { opacity: 0; } to { opacity: 1; } }\n");
+    fprintf(fichier, "  @keyframes disparait { from { opacity: 1; } to { opacity: 0; } }\n");
+    fprintf(fichier, "</style>\n");
+
+    /* Le compteur « Saison s », en haut à gauche, reste affiché pendant la saison s ; le dernier reste affiché. */
+    for (int saison = 0; saison <= saison_max; saison++)
     {
-        if (s < saison_max)
+        if (saison < saison_max)
         {
-            fprintf(f, "<text class=\"t\" style=\"animation-delay:%.2fs, %.2fs\"", s * duree, (s + 1) * duree);
+            fprintf(fichier, "<text class=\"t\" style=\"animation-delay:%.2fs, %.2fs\"",
+                    saison * duree_saison, (saison + 1) * duree_saison);
         }
         else
         {
-            fprintf(f, "<text class=\"t dernier\" style=\"animation-delay:%.2fs\"", s * duree);
+            fprintf(fichier, "<text class=\"t dernier\" style=\"animation-delay:%.2fs\"", saison * duree_saison);
         }
-        fprintf(f, " x=\"10\" y=\"25\" font-family=\"sans-serif\" font-size=\"18\">Saison %d</text>\n", s);
+        fprintf(fichier, " x=\"%d\" y=\"%d\" font-family=\"sans-serif\" font-size=\"%d\">Saison %d</text>\n",
+                X_COMPTEUR, Y_COMPTEUR, TAILLE_COMPTEUR, saison);
     }
-    // l'arbre : le pied (saison 0), puis tous les autres rameaux
-    fprintf(f, "<g stroke=\"rgb(122,82,48)\" stroke-width=\"%.1f\">\n", epaisseur);
-    writeAnimatedSegment(f, pied->x, 0, pied->x, pied->y, 0);
-    animateBranch(f, pied, rayon);
-    fprintf(f, "</g>\n</svg>\n");
-    fclose(f);
+
+    fprintf(fichier, "<g stroke=\"%s\" stroke-width=\"%.1f\">\n", COULEUR_BOIS, strokeWidth());
+    writeAnimatedSegment(fichier, pied->x, 0, pied->x, pied->y, 0);
+    animateBranch(fichier, pied, budRadius());
+    fprintf(fichier, "</g>\n</svg>\n");
+
+    fclose(fichier);
 }
 
-/* ======================= trois vues interactives (HTML) =======================
-   Le fichier HTML contient la page complète : le style, les trois dessins (vides au départ), puis un script
-   qui les construit dans le navigateur à partir des rameaux de l'arbre, écrits par le programme C sous la
-   forme de deux constantes JavaScript :
-   - PIED = {num, x, y} ;
-   - LIGNES : un rameau par ligne, [numéro, parent, saison, génération, direction, longueur, x, y],
-     chaque rameau après son parent.
-   Seuls les rameaux apparus au plus tard à la saison SAISON_MAX_HTML sont écrits : au-delà, les arbres
-   informatiques deviennent illisibles. L'état bois ou bourgeon est recalculé par le script à partir des
-   fils écrits : l'arbre affiché est donc celui de la fin de la saison SAISON_MAX_HTML. */
+/* === Page HTML interactive ===
+ *
+ * Le fichier contient toute la page : le style, les trois dessins (vides au départ), puis un script qui les
+ * construit dans le navigateur. Le programme C écrit les rameaux sous la forme de deux constantes JavaScript :
+ * - PIED = {num, x, y} ;
+ * - LIGNES : un rameau par ligne, [numéro, parent, saison, génération, direction, longueur, x, y],
+ *   chaque rameau après son parent.
+ * Seuls les rameaux apparus au plus tard à la saison SAISON_MAX_HTML sont écrits : au-delà, les arbres
+ * informatiques deviennent illisibles. Le script retrouve l'état de chaque rameau d'après les fils écrits.
+ */
 
-
-/* écrit les fils de r apparus au plus tard à la saison SAISON_MAX_HTML, puis leurs descendants,
-   chacun après son parent (fonction récursive) ; renvoie 1 si des rameaux ont été omis, 0 sinon */
-static int writeBranchesHtml(FILE *f, t_rameau *r)
+/*
+ * Écrit les fils du rameau, puis leurs descendants.
+ * Renvoie 1 si des rameaux trop récents ont été laissés de côté, 0 sinon.
+ */
+static int writeBranchesHtml(FILE *fichier, t_rameau *rameau)
 {
-    int omis = 0;
-    for (int i = 0; i < r->nb_fils; i++)
+    int rameaux_omis = 0;
+
+    for (int i = 0; i < rameau->nb_fils; i++)
     {
-        t_rameau *fils = r->p_fils[i];
+        t_rameau *fils = rameau->fils[i];
+
         if (fils->saison > SAISON_MAX_HTML)
         {
-            omis = 1;
+            rameaux_omis = 1;
+            continue;
         }
-        else
+        fprintf(fichier, "  [%d, %d, %d, %d, %.2f, %.2f, %.2f, %.2f],\n",
+                fils->numero, rameau->numero, fils->saison, fils->generation,
+                fils->direction, fils->longueur, fils->x, fils->y);
+        if (writeBranchesHtml(fichier, fils))
         {
-            fprintf(f, "  [%d, %d, %d, %d, %.2f, %.2f, %.2f, %.2f],\n",
-                    fils->num, r->num, fils->saison, fils->gen, fils->dir, fils->longueur, fils->x, fils->y);
-            if (writeBranchesHtml(f, fils) == 1)
-            {
-                omis = 1;
-            }
+            rameaux_omis = 1;
         }
     }
-    return omis;
+
+    return rameaux_omis;
 }
 
 void drawHtml(t_rameau *pied, const char *nom_fichier)
 {
-    FILE *f = fopen(nom_fichier, "wt");
-    if (f == NULL)
+    FILE *fichier = fopen(nom_fichier, "wt");
+    int rameaux_omis;
+
+    if (fichier == NULL)
     {
-        perror("Impossible de creer le fichier HTML");
+        perror(nom_fichier);
         return;
     }
-    fputs(html_debut, f);
-    // les données de l'arbre, en JavaScript
-    fprintf(f, "const PIED = { num: %d, x: %.2f, y: %.2f };\n", pied->num, pied->x, pied->y);
-    fprintf(f, "const LIGNES = [\n");
-    int omis = writeBranchesHtml(f, pied);
-    fprintf(f, "];\n");
-    fprintf(f, "const SAISON_MAX = %d;\n", SAISON_MAX_HTML);
-    fprintf(f, "const TRONQUE = %s;\n", omis ? "true" : "false");
-    fputs(html_fin, f);
-    fclose(f);
-    if (omis)
+
+    fputs(DEBUT_PAGE_HTML, fichier);
+    fprintf(fichier, "const PIED = { num: %d, x: %.2f, y: %.2f };\n", pied->numero, pied->x, pied->y);
+    fprintf(fichier, "const LIGNES = [\n");
+    rameaux_omis = writeBranchesHtml(fichier, pied);
+    fprintf(fichier, "];\n");
+    fprintf(fichier, "const SAISON_MAX = %d;\n", SAISON_MAX_HTML);
+    fprintf(fichier, "const TRONQUE = %s;\n", rameaux_omis ? "true" : "false");
+    fputs(FIN_PAGE_HTML, fichier);
+
+    fclose(fichier);
+
+    if (rameaux_omis)
     {
         printf("%s : seules les %d premieres saisons sont dessinees\n", nom_fichier, SAISON_MAX_HTML);
     }
