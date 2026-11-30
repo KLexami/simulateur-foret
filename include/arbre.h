@@ -5,6 +5,10 @@
  * Un arbre est formé de rameaux. Chaque rameau est un segment qui part de l'extrémité de son père ;
  * on mémorise son extrémité (x ; y). Le premier rameau, le pied, part du sol.
  *
+ * Constantes :
+ * - PI : pour convertir les degrés en radians ;
+ * - NB_FILS_MAX : nombre maximal de fils d'un rameau.
+ *
  * Format texte d'un arbre (saveTree, readTree) : « x y » de l'extrémité du pied, puis une ligne
  * « num saison parent dir longueur gen etat » par rameau, dans l'ordre d'un parcours en largeur.
  */
@@ -18,52 +22,73 @@
 
 /* ---------------------------------------------------------------- constantes */
 
-#define PI 3.14159265358979     /**< pour convertir les degrés en radians */
-#define NB_FILS_MAX 3           /**< nombre maximal de fils d'un rameau */
+#define PI 3.14159265358979
+#define NB_FILS_MAX 3
 
 /* ---------------------------------------------------------------- types */
 
-/** @brief état d'un rameau */
+/**
+ * @brief état d'un rameau : BOURGEON s'il n'a pas de fils (il peut encore pousser), BOIS sinon
+ */
 typedef enum e_etat
 {
-    BOURGEON = 0,               /**< sans fils : il peut encore pousser */
-    BOIS = 1                    /**< il a donné au moins un fils */
+    BOURGEON = 0,
+    BOIS = 1
 } t_etat;
 
-/** @brief un rameau (nœud de l'arbre) */
+/**
+ * @brief un rameau (nœud de l'arbre)
+ *
+ * - num : numéro, dans l'ordre d'apparition (0 pour le pied) ;
+ * - longueur : longueur du segment ;
+ * - x, y : extrémité du segment (position horizontale, altitude) ;
+ * - dir : direction en degrés (0 = vertical, positif vers la droite) ;
+ * - saison : saison d'apparition ;
+ * - gen : génération, c'est-à-dire profondeur dans l'arbre (0 pour le pied) ;
+ * - etat : BOURGEON ou BOIS ;
+ * - nb_fils : nombre de fils, de 0 à NB_FILS_MAX ;
+ * - p_fils : tableau dynamique de nb_fils fils (NULL si aucun).
+ */
 typedef struct s_rameau
 {
-    int num;                    /**< numéro (ordre d'apparition, 0 pour le pied) */
-    float longueur;             /**< longueur du segment */
-    float x;                    /**< extrémité : position horizontale */
-    float y;                    /**< extrémité : altitude */
-    float dir;                  /**< direction en degrés (0 = vertical, positif vers la droite) */
-    int saison;                 /**< saison d'apparition */
-    int gen;                    /**< génération (profondeur, 0 pour le pied) */
-    t_etat etat;                /**< BOURGEON ou BOIS */
-    unsigned char nb_fils;      /**< nombre de fils, de 0 à NB_FILS_MAX */
-    struct s_rameau **p_fils;   /**< tableau dynamique de nb_fils fils (NULL si aucun) */
+    int num;
+    float longueur;
+    float x;
+    float y;
+    float dir;
+    int saison;
+    int gen;
+    t_etat etat;
+    unsigned char nb_fils;
+    struct s_rameau **p_fils;
 } t_rameau;
 
-/** @brief un arbre : son pied et son nombre de rameaux */
+/**
+ * @brief un arbre : son pied (la racine) et son nombre de rameaux
+ */
 typedef struct s_arbre
 {
-    t_rameau *pied;             /**< racine de l'arbre */
-    int nb_rameaux;             /**< nombre de rameaux */
+    t_rameau *pied;
+    int nb_rameaux;
 } t_arbre;
 
-/** @brief une cellule de file */
+/**
+ * @brief une cellule de file : le rameau qu'elle contient et la cellule suivante, vers la queue
+ */
 typedef struct s_qcell
 {
-    t_rameau *data;             /**< rameau rangé dans la cellule */
-    struct s_qcell *next;       /**< cellule suivante, vers la queue */
+    t_rameau *data;
+    struct s_qcell *next;
 } t_qcell;
 
-/** @brief une file de rameaux : on enfile côté tail, on défile côté head */
+/**
+ * @brief une file de rameaux : on enfile côté tail (dernière cellule entrée), on défile côté head
+ *        (prochaine cellule à sortir)
+ */
 typedef struct s_queue
 {
-    t_qcell *head;              /**< prochaine cellule à sortir */
-    t_qcell *tail;              /**< dernière cellule entrée */
+    t_qcell *head;
+    t_qcell *tail;
 } t_queue;
 
 /* ---------------------------------------------------------------- construction */
@@ -92,8 +117,19 @@ void freeBranches(t_rameau *r);
 
 /* ---------------------------------------------------------------- file */
 
+/**
+ * @brief une file vide
+ */
 t_queue createEmptyQueue(void);
+
+/**
+ * @brief 1 si la file est vide, 0 sinon
+ */
 int isEmptyQueue(t_queue q);
+
+/**
+ * @brief ajoute un rameau en queue de file
+ */
 void enqueue(t_queue *p_q, t_rameau *r);
 
 /**
@@ -109,13 +145,28 @@ void clearQueue(t_queue *p_q);
 
 /* ---------------------------------------------------------------- mesures d'un sous-arbre (récursives) */
 
-int countBranches(t_rameau *r);         /**< nombre de rameaux, r compris */
-int countBuds(t_rameau *r);             /**< nombre de rameaux sans fils */
-int computeHeight(t_rameau *r);         /**< plus grande génération */
-float computeTop(t_rameau *r);          /**< plus grande altitude d'une extrémité */
+/**
+ * @brief nombre de rameaux du sous-arbre, r compris
+ */
+int countBranches(t_rameau *r);
 
 /**
- * @brief plus petite et plus grande abscisse d'une extrémité, en un seul parcours
+ * @brief nombre de rameaux sans fils du sous-arbre
+ */
+int countBuds(t_rameau *r);
+
+/**
+ * @brief plus grande génération d'un rameau du sous-arbre
+ */
+int computeHeight(t_rameau *r);
+
+/**
+ * @brief plus grande altitude d'une extrémité du sous-arbre
+ */
+float computeTop(t_rameau *r);
+
+/**
+ * @brief plus petite et plus grande abscisse d'une extrémité du sous-arbre, en un seul parcours
  */
 void computeExtension(t_rameau *r, float *p_xmin, float *p_xmax);
 
@@ -143,4 +194,4 @@ t_arbre readTree(const char *nom_fichier);
  */
 void displayTree(t_arbre a);
 
-#endif /* ARBRE_H */
+#endif

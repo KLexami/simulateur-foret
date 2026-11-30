@@ -1,4 +1,12 @@
-/* dessin.c : dessin d'un arbre de profil, au format SVG (fixe ou animé) et HTML (interactif) */
+/* dessin.c : dessin d'un arbre de profil, au format SVG (fixe ou animé) et HTML (interactif)
+ *
+ * Constantes :
+ * - LARGEUR_MAX, HAUTEUR_MAX : taille maximale de l'image, en pixels ; MARGE : marge autour de l'arbre ;
+ * - SAISON_MAX_HTML : drawHtml ne dessine que les rameaux des 15 premières saisons.
+ *
+ * Variables : echelle, xmin, xmax, ymax, largeur_image, hauteur_image et saison_max sont les paramètres du
+ * passage des coordonnées de l'arbre aux pixels de l'image ; duree est la durée d'une saison d'animateSvg,
+ * en secondes. Dans une animation, la dernière saison reste affichée. */
 
 /* ---------------------------------------------------------------- inclusions */
 
@@ -9,17 +17,16 @@
 
 /* ---------------------------------------------------------------- constantes */
 
-#define LARGEUR_MAX 1200        // taille maximale de l'image, en pixels
+#define LARGEUR_MAX 1200
 #define HAUTEUR_MAX 900
 #define MARGE 20
-#define SAISON_MAX_HTML 15      // drawHtml : rameaux des 15 premières saisons seulement
+#define SAISON_MAX_HTML 15
 
 /* ---------------------------------------------------------------- variables */
 
-// paramètres du passage des coordonnées de l'arbre aux pixels de l'image
 static float echelle, xmin, xmax, ymax;
 static int largeur_image, hauteur_image, saison_max;
-static double duree;            // animateSvg : durée d'une saison, en secondes
+static double duree;
 
 /* ---------------------------------------------------------------- gabarits de la page HTML */
 
@@ -371,7 +378,7 @@ static void startImage(FILE *f, t_rameau *pied)
 /* ======================= dessin fixe ======================= */
 
 /* dessine les segments qui vont de l'extrémité de r à celles de ses fils,
-   puis dessine de la même façon chacun des fils (fonction récursive) */
+   puis dessine de la même façon chacun des fils (fonction récursive) ; un bourgeon est un petit disque vert */
 static void drawBranch(FILE *f, t_rameau *r, float rayon)
 {
     for (int i = 0; i < r->nb_fils; i++)
@@ -381,7 +388,7 @@ static void drawBranch(FILE *f, t_rameau *r, float rayon)
                 px(r->x), py(r->y), px(fils->x), py(fils->y));
         drawBranch(f, fils, rayon);
     }
-    if (r->etat == BOURGEON)   // un bourgeon : un petit disque vert
+    if (r->etat == BOURGEON)
     {
         fprintf(f, "  <circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"rgb(58,154,58)\" stroke=\"none\"/>\n",
                 px(r->x), py(r->y), rayon);
@@ -480,7 +487,7 @@ void animateSvg(t_rameau *pied, const char *nom_fichier, double duree_saison)
         {
             fprintf(f, "<text class=\"t\" style=\"animation-delay:%.2fs, %.2fs\"", s * duree, (s + 1) * duree);
         }
-        else   // la dernière saison reste affichée
+        else
         {
             fprintf(f, "<text class=\"t dernier\" style=\"animation-delay:%.2fs\"", s * duree);
         }

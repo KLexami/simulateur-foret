@@ -20,11 +20,30 @@ double *readColumn(const char *nom_fichier, const char *colonne, int *p_n);
 
 /* ---------------------------------------------------------------- indicateurs */
 
-void sortValues(double v[], int n);                 /**< tri croissant */
-double computeMean(double v[], int n);              /**< moyenne */
-double computeStdDev(double v[], int n);            /**< écart-type (division par n) */
-double computeSkewness(double v[], int n);          /**< asymétrie : moyenne des cubes des écarts / s³ ; 0 si s = 0 */
-double computeMedian(double trie[], int n);         /**< médiane de valeurs triées */
+/**
+ * @brief trie les valeurs dans l'ordre croissant
+ */
+void sortValues(double v[], int n);
+
+/**
+ * @brief moyenne des valeurs
+ */
+double computeMean(double v[], int n);
+
+/**
+ * @brief écart-type des valeurs : racine carrée de la moyenne des carrés des écarts à la moyenne (division par n)
+ */
+double computeStdDev(double v[], int n);
+
+/**
+ * @brief asymétrie : moyenne des cubes des écarts à la moyenne, divisée par s³ ; 0 si s = 0
+ */
+double computeSkewness(double v[], int n);
+
+/**
+ * @brief médiane de valeurs triées
+ */
+double computeMedian(double trie[], int n);
 
 /**
  * @brief quartile q (1 ou 3) de valeurs triées : la valeur de rang ceil(q n / 4), rangs numérotés à partir de 1
@@ -56,4 +75,4 @@ void displayHistogram(int effectifs[], int nb_classes, double min, double largeu
  */
 void histoToSVG(int effectifs[], int nb_classes, double min, double largeur, const char *titre, const char *nom_fichier);
 
-#endif /* STATISTIQUES_H */
+#endif

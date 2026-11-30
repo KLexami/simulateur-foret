@@ -1,4 +1,8 @@
-/* statistiques.c : lire une colonne d'un fichier CSV, la résumer, calculer et dessiner son histogramme */
+/* statistiques.c : lire une colonne d'un fichier CSV, la résumer, calculer et dessiner son histogramme
+ *
+ * Constantes :
+ * - LONGUEUR_LIGNE : longueur maximale d'une ligne de fichier CSV ;
+ * - SVG_* : dimensions du dessin SVG de histoToSVG, en pixels (image, puis marges autour des barres). */
 
 /* ---------------------------------------------------------------- inclusions */
 
@@ -11,9 +15,7 @@
 
 /* ---------------------------------------------------------------- constantes */
 
-#define LONGUEUR_LIGNE 1024     // longueur maximale d'une ligne de fichier CSV
-
-// dimensions du dessin SVG de histoToSVG, en pixels
+#define LONGUEUR_LIGNE 1024
 #define SVG_LARGEUR 900
 #define SVG_HAUTEUR 520
 #define SVG_MARGE_GAUCHE 80
@@ -210,9 +212,10 @@ double computeMedian(double trie[], int n)
     return res;
 }
 
+/* rang = ceil(q n / 4), calculé en entiers par (q n + 3) / 4 */
 double computeQuartile(double trie[], int n, int q)
 {
-    int rang = (q * n + 3) / 4;     // ceil(q n / 4), en entiers
+    int rang = (q * n + 3) / 4;
 
     return trie[rang - 1];
 }
@@ -241,15 +244,17 @@ void displaySummary(double v[], int n)
     free(trie);
 }
 
+/* l_dessin et h_dessin : largeur et hauteur de la zone des barres ; y_axe : ordonnée de l'axe horizontal ;
+   une borne de classe est écrite toutes les pas classes, pour 10 bornes au plus */
 void histoToSVG(int effectifs[], int nb_classes, double min, double largeur, const char *titre, const char *nom_fichier)
 {
     FILE *f = fopen(nom_fichier, "wt");
     int plus_grand = 1;
-    double l_dessin = SVG_LARGEUR - SVG_MARGE_GAUCHE - SVG_MARGE_DROITE;      // largeur de la zone des barres
-    double h_dessin = SVG_HAUTEUR - SVG_MARGE_HAUT - SVG_MARGE_BAS;          // hauteur de la zone des barres
+    double l_dessin = SVG_LARGEUR - SVG_MARGE_GAUCHE - SVG_MARGE_DROITE;
+    double h_dessin = SVG_HAUTEUR - SVG_MARGE_HAUT - SVG_MARGE_BAS;
     double l_barre = l_dessin / nb_classes;
-    double y_axe = SVG_HAUTEUR - SVG_MARGE_BAS;                               // ordonnée de l'axe horizontal
-    int pas = (nb_classes + 9) / 10;        // une borne écrite toutes les pas classes : 10 bornes au plus
+    double y_axe = SVG_HAUTEUR - SVG_MARGE_BAS;
+    int pas = (nb_classes + 9) / 10;
 
     if (f == NULL)
     {
@@ -310,7 +315,7 @@ void histoToSVG(int effectifs[], int nb_classes, double min, double largeur, con
     }
 }
 
-
+/* la valeur maximale tomberait dans la classe nb_classes, qui n'existe pas : elle est comptée dans la dernière */
 int *computeHistogram(double v[], int n, int nb_classes, double *p_min, double *p_largeur)
 {
     // minimum et maximum : les bornes de l'histogramme
@@ -327,7 +332,7 @@ int *computeHistogram(double v[], int n, int nb_classes, double *p_min, double *
         int k = 0;
         if (largeur > 0) {
             k = (int)((v[i] - min) / largeur);
-            if (k >= nb_classes) k = nb_classes - 1;   // le maximum
+            if (k >= nb_classes) k = nb_classes - 1;
         }
         eff[k]++;
     }

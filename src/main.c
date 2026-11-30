@@ -5,6 +5,10 @@
  *   foret dessiner fichier.txt [--duree s] [--sortie prefixe]
  *   foret afficher fichier.txt
  *   foret stats    fichier.csv colonne [--classes n] [--svg fichier]
+ *
+ * Constantes :
+ * - LONGUEUR_FICHIER : longueur d'un nom de fichier, préfixe et suffixe compris ;
+ * - NB_OPTIONS_MAX : taille des tables d'options ; une table se termine au premier nom NULL.
  */
 
 /* ---------------------------------------------------------------- inclusions */
@@ -23,17 +27,17 @@
 
 /* ---------------------------------------------------------------- constantes */
 
-#define LONGUEUR_FICHIER (LONGUEUR_NOM + 32)    /* préfixe + suffixe d'un nom de fichier */
+#define LONGUEUR_FICHIER (LONGUEUR_NOM + 32)
 #define NB_OPTIONS_MAX 10
 
 /* ---------------------------------------------------------------- types */
 
-/** @brief le type de la valeur d'une option */
+/** @brief le type de la valeur d'une option ; un TEXTE est copié dans un tableau de LONGUEUR_NOM caractères */
 typedef enum e_type_option
 {
     ENTIER,
     REEL,
-    TEXTE                       /**< copié dans un tableau de LONGUEUR_NOM caractères */
+    TEXTE
 } t_type_option;
 
 /** @brief une option « --nom valeur » et la variable qui reçoit sa valeur */
@@ -299,6 +303,7 @@ static int runDisplay(char *arguments[], int argc, char *argv[])
     return EXIT_SUCCESS;
 }
 
+/* si la colonne ne peut pas être lue, readColumn a déjà affiché le message */
 static int runStats(char *arguments[], int argc, char *argv[])
 {
     char svg[LONGUEUR_NOM] = "histogramme.svg";
@@ -321,7 +326,7 @@ static int runStats(char *arguments[], int argc, char *argv[])
     v = readColumn(arguments[0], arguments[1], &n);
     if (v == NULL)
     {
-        return EXIT_FAILURE;                /* readColumn a déjà affiché le message */
+        return EXIT_FAILURE;
     }
     if (n == 0)
     {

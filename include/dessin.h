@@ -31,4 +31,4 @@ void animateSvg(t_rameau *pied, const char *nom_fichier, double duree_saison);
  */
 void drawHtml(t_rameau *pied, const char *nom_fichier);
 
-#endif /* DESSIN_H */
+#endif

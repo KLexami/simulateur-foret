@@ -59,11 +59,12 @@ static int isOnTrunk(t_arbre *a, t_rameau *b)
     return r == b;
 }
 
-/* rapproche dir de la direction cible, du côté où le rameau penche */
+/* rapproche dir de la direction cible, du côté où le rameau penche ;
+   ecart est l'écart à la verticale, compté positivement */
 static float attractDirection(float dir, const t_essence *e)
 {
     float signe = (dir < 0) ? -1.0f : 1.0f;
-    double ecart = signe * dir;             /* écart à la verticale, positif */
+    double ecart = signe * dir;
 
     ecart = ecart + e->attirance * (e->dir_cible - ecart);
 
@@ -87,13 +88,14 @@ static float clampDirection(float dir, double limite)
     return res;
 }
 
-/* raccourcit le rameau qui part de b dans la direction dir pour qu'il s'arrête au sol au lieu de le traverser */
+/* raccourcit le rameau qui part de b dans la direction dir pour qu'il s'arrête au sol au lieu de le traverser
+   (cela n'arrive que si c, le cosinus de la direction, est négatif : le rameau descend) */
 static float limitToGround(t_rameau *b, float dir, float longueur)
 {
     float res = longueur;
     float c = (float) cos(dir * PI / 180);
 
-    if (b->y + res * c < 0)                 /* c < 0 : le rameau descend */
+    if (b->y + res * c < 0)
     {
         res = -b->y / c;
     }
@@ -103,11 +105,13 @@ static float limitToGround(t_rameau *b, float dir, float longueur)
 
 /* ---------------------------------------------------------------- tirages */
 
+/* un seul tirage u, comparé aux pourcentages cumulés ; si u ne tombe dans aucune des n - 1 premières tranches,
+   c'est la dernière */
 int drawFromTable(const float pourcentages[], int n)
 {
-    int res = n - 1;                        /* aucune des n - 1 premières tranches : la dernière */
+    int res = n - 1;
     float cumul = 0;
-    double u = randomReal();                /* un seul tirage */
+    double u = randomReal();
 
     for (int i = 0; i < n - 1 && res == n - 1; i++)
     {
@@ -126,9 +130,11 @@ int canGrow(float probabilite)
     return randomReal() < probabilite / 100.0;
 }
 
+/* sous 0,15, le bourgeon est en dormance (probabilité 0), mais le tirage est fait quand même :
+   la suite des nombres tirés ne dépend pas de la lumière */
 int canGrowInLight(double lumiere)
 {
-    float probabilite = 0;                  /* dormance : le tirage est fait quand même */
+    float probabilite = 0;
 
     if (lumiere >= 0.7)
     {
@@ -252,9 +258,11 @@ int findSpecies(const char *nom, t_essence *p_e)
 
 /* ---------------------------------------------------------------- pousse */
 
+/* le rameau k = 0 est le prolongement de b ; les autres sont latéraux, à gauche (cote 0) ou à droite (cote 1).
+   fleche vaut 1 si le prolongement de b est la flèche, qui n'est pas soumise à la tendance de l'essence ;
+   la question ne se pose que si l'essence a une attirance. */
 void growBud(t_arbre *a, t_rameau *b, int n, int saison, const t_essence *e, double facteur_longueur)
 {
-    /* le prolongement de b sera-t-il la flèche ? (la question ne se pose que s'il y a une attirance) */
     int fleche = (e->attirance != 0) && isOnTrunk(a, b);
 
     b->p_fils = malloc(n * sizeof(t_rameau *));
@@ -269,11 +277,11 @@ void growBud(t_arbre *a, t_rameau *b, int n, int saison, const t_essence *e, dou
     {
         float dir, longueur;
 
-        if (k == 0)                         /* prolongement */
+        if (k == 0)
         {
             dir = b->dir + randomBetween(-e->ecart_prolongement, e->ecart_prolongement);
         }
-        else                                /* rameau latéral, à gauche (0) ou à droite (1) */
+        else
         {
             int cote = randomInt(2);
             double angle = randomBetween(e->angle_min, e->angle_max);
@@ -282,7 +290,7 @@ void growBud(t_arbre *a, t_rameau *b, int n, int saison, const t_essence *e, dou
         }
         longueur = facteur_longueur * randomBetween(e->longueur_min, e->longueur_max);
 
-        if (e->attirance != 0 && !(k == 0 && fleche))     /* la flèche n'est pas soumise à la tendance */
+        if (e->attirance != 0 && !(k == 0 && fleche))
         {
             dir = attractDirection(dir, e);
         }
@@ -294,14 +302,17 @@ void growBud(t_arbre *a, t_rameau *b, int n, int saison, const t_essence *e, dou
     }
 }
 
+/* F contient les bourgeons de la saison en cours, G ceux de la saison suivante. Chaque bourgeon de F :
+   posé au sol, il quitte la file ; s'il ne pousse pas, il reste bourgeon et passe dans G ;
+   s'il pousse, ses nouveaux rameaux passent dans G. */
 void growTree(t_arbre *a, int nbSaisons, const t_essence *e)
 {
-    t_queue F = createEmptyQueue();         /* bourgeons de la saison en cours */
+    t_queue F = createEmptyQueue();
 
     enqueue(&F, a->pied);
     for (int s = 1; s <= nbSaisons && !isEmptyQueue(F); s++)
     {
-        t_queue G = createEmptyQueue();     /* bourgeons de la saison suivante */
+        t_queue G = createEmptyQueue();
 
         while (!isEmptyQueue(F))
         {
@@ -309,11 +320,11 @@ void growTree(t_arbre *a, int nbSaisons, const t_essence *e)
 
             if (b->y < ALTITUDE_SOL)
             {
-                continue;                   /* posé au sol : il quitte la file */
+                continue;
             }
             if (!canGrow(e->p_pousse))
             {
-                enqueue(&G, b);             /* reste bourgeon */
+                enqueue(&G, b);
                 continue;
             }
             growBud(a, b, drawFromTable(e->p_fils, NB_FILS_MAX) + 1, s, e, 1.0);

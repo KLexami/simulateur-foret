@@ -166,7 +166,7 @@ static void testGrowBud(void)
     freeBranches(a.pied);
 }
 
-/* un arbre seul : le compte tenu par l'arbre est celui de ses rameaux ; aucun rameau sous le sol */
+/* un arbre seul : le compte tenu par l'arbre est celui de ses rameaux ; le saule retombe des deux côtés du pied */
 static void testGrowTree(void)
 {
     t_essence saule;
@@ -180,7 +180,7 @@ static void testGrowTree(void)
     VERIFIER(a.nb_rameaux == countBranches(a.pied));
     VERIFIER(computeHeight(a.pied) <= 22);
     computeExtension(a.pied, &xmin, &xmax);
-    VERIFIER(xmin < 0 && xmax > 0);         // le saule retombe des deux côtés
+    VERIFIER(xmin < 0 && xmax > 0);
     VERIFIER(computeTop(a.pied) > 1);
     freeBranches(a.pied);
 }
@@ -247,7 +247,7 @@ static void testGrille(void)
 }
 
 /* les mesures tenues à jour pendant la pousse sont celles qu'on recalcule sur l'arbre ;
-   la grille compte une extrémité par rameau */
+   la grille compte une extrémité par rameau ; on retrouve les 6809 rameaux de la forêt de validation du cours */
 static void testMesuresForet(void)
 {
     t_foret f = createForest(24, 3, 160, 0.25, 20000);
@@ -277,7 +277,7 @@ static void testMesuresForet(void)
         }
     }
     VERIFIER(occupees == total);
-    VERIFIER(total == 6809);            // forêt de validation du cours (data/foret_exemple.txt)
+    VERIFIER(total == 6809);
     freeForest(&f);
 }
 
@@ -325,7 +325,8 @@ static void testStatistiques(void)
     VERIFIER(readColumn("donnees/fichier_absent.csv", "valeur", &n) == NULL);
 }
 
-/* les effectifs attendus des fichiers de test du cours */
+/* les effectifs attendus des fichiers de test du cours : le maximum est dans la dernière classe ;
+   si toutes les valeurs sont égales, elles sont toutes dans une seule classe */
 static void testHistogramme(void)
 {
     int n;
@@ -337,7 +338,7 @@ static void testHistogramme(void)
 
     eff = computeHistogram(v, 10, 3, &min, &largeur);
     VERIFIER(PROCHE(min, 1) && PROCHE(largeur, 3));
-    VERIFIER(eff[0] == 3 && eff[1] == 3 && eff[2] == 4);    // le maximum est dans la dernière classe
+    VERIFIER(eff[0] == 3 && eff[1] == 3 && eff[2] == 4);
     free(eff);
 
     eff = computeHistogram(w, n, 10, &min, &largeur);
@@ -347,7 +348,7 @@ static void testHistogramme(void)
     }
     free(eff);
 
-    v[0] = v[1] = v[2] = 4;                                 // toutes égales : une seule classe
+    v[0] = v[1] = v[2] = 4;
     eff = computeHistogram(v, 3, 5, &min, &largeur);
     VERIFIER(eff[0] == 3 && PROCHE(largeur, 0));
     free(eff);

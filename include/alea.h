@@ -37,4 +37,4 @@ double randomBetween(double a, double b);
  */
 int randomInt(int n);
 
-#endif /* ALEA_H */
+#endif

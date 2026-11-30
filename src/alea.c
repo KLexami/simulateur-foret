@@ -1,4 +1,6 @@
-/* alea.c : générateur pseudo-aléatoire reproductible (SplitMix64) */
+/* alea.c : générateur pseudo-aléatoire reproductible (SplitMix64)
+ *
+ * etat est l'état du générateur ; il démarre sur une graine par défaut, que randomInit remplace. */
 
 /* ---------------------------------------------------------------- inclusions */
 
@@ -6,7 +8,7 @@
 
 /* ---------------------------------------------------------------- variables */
 
-static uint64_t etat = 0x123456789ABCDEFULL;    /* état du générateur, graine par défaut */
+static uint64_t etat = 0x123456789ABCDEFULL;
 
 /* ---------------------------------------------------------------- prototypes locaux */
 
@@ -14,6 +16,7 @@ static uint64_t random64Bits(void);
 
 /* ---------------------------------------------------------------- fonctions locales */
 
+/* le pas de SplitMix64 : avance l'état et en tire 64 bits bien mélangés */
 static uint64_t random64Bits(void)
 {
     uint64_t z = (etat += 0x9E3779B97F4A7C15ULL);
@@ -30,9 +33,10 @@ void randomInit(uint64_t graine)
     etat = graine;
 }
 
+/* les 53 bits de poids fort, divisés par 2^53 : un réel de [0 ; 1[ */
 double randomReal(void)
 {
-    return (random64Bits() >> 11) * (1.0 / 9007199254740992.0);     /* 53 bits : [0 ; 1[ */
+    return (random64Bits() >> 11) * (1.0 / 9007199254740992.0);
 }
 
 double randomBetween(double a, double b)
@@ -40,10 +44,11 @@ double randomBetween(double a, double b)
     return a + (b - a) * randomReal();
 }
 
+/* les tirages inférieurs au seuil sont rejetés : sans eux, r % n favoriserait les petites valeurs (biais modulo) */
 int randomInt(int n)
 {
     uint64_t un = (uint64_t) n;
-    uint64_t seuil = (0 - un) % un;     /* rejet des premiers tirages : pas de biais modulo */
+    uint64_t seuil = (0 - un) % un;
     uint64_t r;
 
     do
