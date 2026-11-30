@@ -163,8 +163,9 @@ int saveForest(t_foret *foret, const char *nom_fichier);
 /* === Campagne === */
 
 /**
- * @return les réglages par défaut : K = 50, E = 3, A = 0,25, S = 120, une forêt, graine 1,
- *         pieds de hauteurs tirées au hasard, préfixe « campagne »
+ * @return les réglages par défaut, ceux de la forêt du sujet : K = 500, E = 3, A = 0,25, S = 60, une forêt,
+ *         graine 1, pieds de hauteurs tirées au hasard, préfixe « analyse/data/foret_base » (le fichier que lit
+ *         l'analyse statistique, à lancer depuis la racine du dépôt)
  */
 t_campagne createCampaign(void);
 

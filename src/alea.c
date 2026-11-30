@@ -10,7 +10,7 @@
 
 /* === Constantes === */
 
-#define GRAINE_PAR_DEFAUT 0x123456789ABCDEFULL
+#define ETAT_INITIAL 0x123456789ABCDEFULL
 #define PAS_SPLITMIX 0x9E3779B97F4A7C15ULL
 #define MELANGE_1 0xBF58476D1CE4E5B9ULL
 #define MELANGE_2 0x94D049BB133111EBULL
@@ -21,7 +21,7 @@
 
 /* === Variables === */
 
-static uint64_t etat = GRAINE_PAR_DEFAUT;
+static uint64_t etat = ETAT_INITIAL;
 
 /* === Prototypes locaux === */
 

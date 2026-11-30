@@ -25,11 +25,14 @@
 /* Dans le noir complet, un rameau ne mesure plus que cette part de sa longueur en pleine lumière. */
 #define PART_LONGUEUR_DANS_LE_NOIR 0.5
 
-#define K_PAR_DEFAUT 50
+/* Par défaut, une campagne simule la forêt du sujet et l'écrit là où l'analyse statistique la lit. */
+#define K_PAR_DEFAUT 500
 #define E_PAR_DEFAUT 3
 #define A_PAR_DEFAUT 0.25
-#define S_PAR_DEFAUT 120
-#define PREFIXE_PAR_DEFAUT "campagne"
+#define S_PAR_DEFAUT 60
+#define R_PAR_DEFAUT 1
+#define GRAINE_PAR_DEFAUT 1
+#define PREFIXE_PAR_DEFAUT "analyse/data/foret_base"
 
 /* === Prototypes locaux === */
 
@@ -394,8 +397,8 @@ t_campagne createCampaign(void)
     campagne.E = E_PAR_DEFAUT;
     campagne.A = A_PAR_DEFAUT;
     campagne.S = S_PAR_DEFAUT;
-    campagne.R = 1;
-    campagne.graine = 1;
+    campagne.R = R_PAR_DEFAUT;
+    campagne.graine = GRAINE_PAR_DEFAUT;
     campagne.identique = 0;
     campagne.sauver = 0;
     strcpy(campagne.prefixe, PREFIXE_PAR_DEFAUT);

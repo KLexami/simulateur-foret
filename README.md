@@ -46,20 +46,24 @@ profil côte à côte : survoler un rameau le met en évidence dans toutes les v
 
 | Option | Sens | Défaut |
 |---|---|---|
-| `--K` | nombre d'arbres | 50 |
+| `--K` | nombre d'arbres | 500 |
 | `--E` | écart entre deux arbres, en colonnes | 3 |
 | `--A` | part de la lumière arrêtée par chaque extrémité | 0.25 |
-| `--S` | nombre de saisons | 120 |
+| `--S` | nombre de saisons | 60 |
 | `--R` | nombre de forêts (la forêt r utilise la graine `graine + r`) | 1 |
 | `--graine` | graine du générateur : la même graine redonne la même forêt | 1 |
 | `--identique` | 1 : pieds tous de hauteur 1 ; 0 : hauteurs tirées entre 0,5 et 1,5 | 0 |
+| `--sortie` | début du nom des fichiers écrits | `analyse/data/foret_base` |
+
+Les valeurs par défaut sont celles de la forêt du projet de probabilités : depuis la racine du dépôt,
+`./build/foret simuler` suffit à produire les données de l'analyse.
 
 Colonnes de `_arbres.csv` : `foret;arbre;rameaux;hauteur;cime;extension;tronque;feuilles`.
 
 ### Exemples
 
 ```sh
-foret simuler --K 500 --S 60 --A 0.25 --E 3 --R 100 --sortie tcl
+foret simuler --R 100 --sortie tcl
 foret stats tcl_arbres.csv rameaux --classes 30 --svg rameaux.svg
 foret arbre --essence saule_pleureur --S 22 --graine 7 --sortie saule
 ```
@@ -71,8 +75,7 @@ Le dossier `analyse/` contient les analyses du projet de probabilités (SM301), 
 produit, puis on lance l'analyse.
 
 ```sh
-mkdir -p analyse/data
-./build/foret simuler --K 500 --S 60 --A 0.25 --E 3 --R 1 --graine 1 --sortie analyse/data/foret_base
+./build/foret simuler    # forêt du sujet, écrite dans analyse/data/foret_base_*.csv
 cd analyse
 uv run main.py lois      # section 2.1 : résultats dans la console, figures dans analyse/figures/
 uv run pytest            # tests des calculs, et de la section 2.1 si la forêt de base existe

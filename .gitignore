@@ -10,5 +10,6 @@ sorties/
 .venv/
 __pycache__/
 .pytest_cache/
-analyse/data/
+analyse/data/*
+!analyse/data/.gitkeep
 analyse/figures/

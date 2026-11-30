@@ -4,8 +4,9 @@ Point d'entrée des analyses du projet de probabilités. Chaque section du sujet
     uv run main.py lois                    section 2.1, sur la campagne foret_base
     uv run main.py lois --prefixe autre    la même analyse sur data/autre_arbres.csv
 
-Les données sont produites par le simulateur, depuis la racine du dépôt :
-    ./build/foret simuler --K 500 --S 60 --A 0.25 --E 3 --R 1 --graine 1 --sortie analyse/data/foret_base
+Les données sont produites par le simulateur. Depuis la racine du dépôt, ses réglages par défaut donnent
+directement la forêt du sujet, écrite dans data/foret_base :
+    ./build/foret simuler
 """
 
 # === Imports ===
