@@ -140,3 +140,29 @@ Q21 largeur des lois : M_n se resserre, Z_n garde la même
     20         157.8                    210.4                     1.33
     100         70.3                     95.8                     1.36
     loi normale centrée réduite : écart interquartile 1.35
+
+Q22 formes des lois initiales
+    variable    asymétrie     mode  P(X = mode)
+    nœuds            1.44     31.0        0.004
+    cime            -0.07     61.1        0.000
+    hauteur         -0.15     60.0        0.271
+    figure : figures/q22_lois_initiales.png et .pdf
+
+Q23 lois de Z_n pour chaque caractéristique : figures/q23_convergence.png et .pdf
+
+Q24 mesure de la proximité à N(0, 1) : distance de Kolmogorov d = max |F_Z(t) − Φ(t)|
+    seuil du hasard pour 10000 tirages (95 %) : 0.0136
+    contrôle : 10000 tirages d'une vraie loi normale donnent d = 0.0103
+
+Q25 distance de Kolmogorov entre Z_n et N(0, 1) (seuil du hasard : 0.0136)
+    variable        n=2      n=5     n=10     n=20    n=100
+    nœuds        0.1147   0.0464   0.0288   0.0207   0.0095
+    cime         0.0474   0.0185   0.0066   0.0078   0.0084
+    hauteur      0.0579   0.0227   0.0101   0.0120   0.0106
+    figure : figures/q25_distances.png et .pdf
+
+Q26 asymétrie de Z_n : observée, et prévue par γ / √n
+    variable        γ            n=2            n=5           n=10           n=20          n=100
+    nœuds        1.44    1.09 / 1.02    0.62 / 0.64    0.45 / 0.46    0.31 / 0.32    0.17 / 0.14
+    cime        -0.07   -0.08 /-0.05   -0.04 /-0.03   -0.01 /-0.02   -0.04 /-0.02    0.01 /-0.01
+    hauteur     -0.15   -0.13 /-0.10   -0.08 /-0.07   -0.04 /-0.05   -0.05 /-0.03    0.00 /-0.01

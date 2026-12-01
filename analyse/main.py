@@ -26,7 +26,8 @@ import simulateur
 import tcl
 from donnees import Campagne, lire_campagne
 from graphiques import appliquer_style, ecrire_a_la_francaise, sauver
-from moyennes import calculer_moments_de_la_moyenne, centrer_reduire, ranger_par_foret, tirer_moyennes
+from moyennes import (calculer_moments_de_la_moyenne, calculer_seuil_du_hasard, centrer_reduire,
+                      mesurer_distance_a_la_loi_normale, ranger_par_foret, tirer_moyennes)
 from probabilites import (PROBA_ECART_LOI_NORMALE, calculer_asymetrie, calculer_correlation,
                           calculer_correlation_des_rangs, calculer_covariance, calculer_droite, calculer_ecarts,
                           calculer_mode, calculer_moments, calculer_residus, numeroter_classes, proba_superieure)
@@ -85,6 +86,13 @@ NOM_FIGURE_Q20 = "q20_centrees_reduites"
 
 # Question 21 : écart entre le premier et le troisième quartile, pour mesurer la largeur d'une loi.
 QUARTILES = (0.25, 0.75)
+
+# Section 3.2 : trois lois initiales de formes différentes. Le nombre de nœuds est très asymétrique ; l'altitude
+# de la cime a deux bosses, une étalée et un pic vers S, qui se compensent presque ; la hauteur a un atome en h = S.
+VARIABLES_SECTION_3_2 = ("rameaux", "cime", "hauteur")
+NOM_FIGURE_Q22 = "q22_lois_initiales"
+NOM_FIGURE_Q23 = "q23_convergence"
+NOM_FIGURE_Q25 = "q25_distances"
 
 # === Questions ===
 
@@ -448,6 +456,78 @@ def question_21(campagne: Campagne) -> None:
           f"{troisieme_quartile_normal - premier_quartile_normal:.2f}")
 
 
+def question_22(campagne: Campagne) -> None:
+    """Les lois initiales, sur tous les arbres des forêts : asymétrie, et poids de la valeur la plus fréquente."""
+    valeurs_par_variable = {variable: obtenir_valeurs_par_foret(campagne, variable).ravel()
+                            for variable in VARIABLES_SECTION_3_2}
+
+    print("Q22 formes des lois initiales")
+    print(f"    {'variable':<10}{'asymétrie':>11}{'mode':>9}{'P(X = mode)':>13}")
+    for variable, valeurs in valeurs_par_variable.items():
+        mode = calculer_mode(valeurs)
+        print(f"    {couples.NOMS_COURTS[variable]:<10}{calculer_asymetrie(valeurs):>11.2f}{mode:>9.1f}"
+              f"{np.mean(valeurs == mode):>13.3f}")
+    sauver(tcl.tracer_lois_initiales(valeurs_par_variable), NOM_FIGURE_Q22)
+    print(f"    figure : figures/{NOM_FIGURE_Q22}.png et .pdf")
+
+
+def question_23(campagne: Campagne) -> None:
+    """Lois de Z_n pour chacune des trois caractéristiques, une ligne par caractéristique."""
+    z_par_variable = {}
+    for variable in VARIABLES_SECTION_3_2:
+        valeurs = obtenir_valeurs_par_foret(campagne, variable)
+        z_par_variable[couples.NOMS_COURTS[variable]] = {n: tirer_z(valeurs, n) for n in TAILLES_N}
+    sauver(tcl.tracer_centrees_reduites(z_par_variable), NOM_FIGURE_Q23)
+    print(f"Q23 lois de Z_n pour chaque caractéristique : figures/{NOM_FIGURE_Q23}.png et .pdf")
+
+
+def question_24(campagne: Campagne) -> None:
+    """
+    Distance de Kolmogorov d = max |F_Z(t) − Φ(t)| : elle vaut 0 si et seulement si Z suit N(0, 1), elle est
+    toujours entre 0 et 1, et comme Z_n est centrée et réduite, elle se compare d'une caractéristique à l'autre.
+    Les lois de Z_n étant construites par des tirages, même une loi exactement normale donnerait d > 0 : sous
+    le seuil du hasard, l'écart restant ne se distingue plus de ce bruit.
+    """
+    tirage_normal = np.random.default_rng(GRAINE_TIRAGES).standard_normal(NB_REPETITIONS)
+
+    print("Q24 mesure de la proximité à N(0, 1) : distance de Kolmogorov d = max |F_Z(t) − Φ(t)|")
+    print(f"    seuil du hasard pour {NB_REPETITIONS} tirages (95 %) : {calculer_seuil_du_hasard(NB_REPETITIONS):.4f}")
+    print(f"    contrôle : {NB_REPETITIONS} tirages d'une vraie loi normale donnent "
+          f"d = {mesurer_distance_a_la_loi_normale(tirage_normal):.4f}")
+
+
+def question_25(campagne: Campagne) -> None:
+    """Distance de Kolmogorov entre Z_n et N(0, 1), pour chaque caractéristique et chaque n."""
+    seuil = calculer_seuil_du_hasard(NB_REPETITIONS)
+    distances_par_variable = {}
+    for variable in VARIABLES_SECTION_3_2:
+        valeurs = obtenir_valeurs_par_foret(campagne, variable)
+        distances_par_variable[variable] = [mesurer_distance_a_la_loi_normale(tirer_z(valeurs, n)) for n in TAILLES_N]
+
+    print(f"Q25 distance de Kolmogorov entre Z_n et N(0, 1) (seuil du hasard : {seuil:.4f})")
+    print(f"    {'variable':<10}" + "".join(f"{'n=' + str(n):>9}" for n in TAILLES_N))
+    for variable, distances in distances_par_variable.items():
+        print(f"    {couples.NOMS_COURTS[variable]:<10}" + "".join(f"{distance:>9.4f}" for distance in distances))
+    sauver(tcl.tracer_distances(distances_par_variable, TAILLES_N, seuil), NOM_FIGURE_Q25)
+    print(f"    figure : figures/{NOM_FIGURE_Q25}.png et .pdf")
+
+
+def question_26(campagne: Campagne) -> None:
+    """
+    Pour des variables indépendantes de même loi, d'asymétrie γ, l'asymétrie de Z_n vaut γ / √n : plus la loi
+    initiale est asymétrique, plus il faut de termes pour l'effacer. Un atome (la hauteur S) laisse aussi Z_n
+    sur un nombre limité de valeurs, ce qui l'éloigne d'une loi continue tant que n est petit.
+    """
+    print("Q26 asymétrie de Z_n : observée, et prévue par γ / √n")
+    print(f"    {'variable':<10}{'γ':>7}" + "".join(f"{'n=' + str(n):>15}" for n in TAILLES_N))
+    for variable in VARIABLES_SECTION_3_2:
+        valeurs = obtenir_valeurs_par_foret(campagne, variable)
+        asymetrie_initiale = calculer_asymetrie(valeurs.ravel())
+        colonnes = "".join(f"{calculer_asymetrie(tirer_z(valeurs, n)):>8.2f} /{asymetrie_initiale / np.sqrt(n):>5.2f}"
+                           for n in TAILLES_N)
+        print(f"    {couples.NOMS_COURTS[variable]:<10}{asymetrie_initiale:>7.2f}{colonnes}")
+
+
 QUESTIONS = {
     1: question_1,
     2: question_2,
@@ -470,6 +550,11 @@ QUESTIONS = {
     19: question_19,
     20: question_20,
     21: question_21,
+    22: question_22,
+    23: question_23,
+    24: question_24,
+    25: question_25,
+    26: question_26,
 }
 
 # === Fonctions ===
