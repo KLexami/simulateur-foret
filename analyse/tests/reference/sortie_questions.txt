@@ -104,3 +104,39 @@ Q17 espacement E : plus d'espace, moins d'ombre, plus de nœuds ?
     5        197.7    1134.0         0
     8        258.1    1134.0         0
     sans ombrage, les forêts sont identiques quel que soit E : oui
+
+Q18 loi de M_n : 10000 tirages pour chaque n, dans 100 forêts fixées
+    n            min       max  asymétrie
+    2           11.0    3119.5       1.09
+    5           30.2    2143.2       0.62
+    10          60.3    1676.2       0.45
+    20         114.8    1383.8       0.31
+    100        374.1     926.0       0.17
+    figure : figures/q18_moyennes.png et .pdf
+
+Q19 espérance et écart-type de M_n : observés sur les tirages, et exacts
+    n       E observée   E exacte  σ observé   σ exact  σ exact × √n
+    2            618.6      614.2      502.7     500.8         708.2
+    5            616.6      615.6      314.2     315.1         704.6
+    10           619.8      616.1      223.6     224.8         710.8
+    20           615.2      614.7      157.8     157.8         705.9
+    100          615.7      614.9       70.9      70.3         702.7
+
+Q20 lois de Z_n = (M_n − E(M_n)) / σ(M_n)
+    n       P(|Z| ≤ 1)  asymétrie
+    2            0.709       1.09
+    5            0.674       0.62
+    10           0.679       0.45
+    20           0.683       0.31
+    100          0.680       0.17
+    loi normale : P(|Z| ≤ 1) = 0.683, asymétrie 0
+    figure : figures/q20_centrees_reduites.png et .pdf
+
+Q21 largeur des lois : M_n se resserre, Z_n garde la même
+    n         σ(M_n)  écart interquartile M_n  écart interquartile Z_n
+    2          500.8                    715.1                     1.43
+    5          315.1                    438.2                     1.39
+    10         224.8                    305.2                     1.36
+    20         157.8                    210.4                     1.33
+    100         70.3                     95.8                     1.36
+    loi normale centrée réduite : écart interquartile 1.35

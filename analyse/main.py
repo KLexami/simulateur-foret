@@ -17,13 +17,16 @@ import sys
 from dataclasses import replace
 
 import numpy as np
+from scipy import stats
 
 import couples
 import lois
 import parametres
 import simulateur
+import tcl
 from donnees import Campagne, lire_campagne
 from graphiques import appliquer_style, ecrire_a_la_francaise, sauver
+from moyennes import calculer_moments_de_la_moyenne, centrer_reduire, ranger_par_foret, tirer_moyennes
 from probabilites import (PROBA_ECART_LOI_NORMALE, calculer_asymetrie, calculer_correlation,
                           calculer_correlation_des_rangs, calculer_covariance, calculer_droite, calculer_ecarts,
                           calculer_mode, calculer_moments, calculer_residus, numeroter_classes, proba_superieure)
@@ -69,6 +72,19 @@ VALEURS_E = (1, 2, 3, 5, 8)
 A_TEMOIN = 0
 S_TEMOIN = 20
 NOM_FIGURE_Q17 = "q17_espacement"
+
+# Partie 3 : 100 forêts de mêmes réglages que celle du sujet (la forêt k est simulée avec la graine graine + k).
+# Les tirages d'arbres sont répétés NB_REPETITIONS fois, avec leur propre graine pour être reproductibles.
+NB_FORETS_TCL = 100
+TAILLES_N = (2, 5, 10, 20, 100)
+NB_REPETITIONS = 10_000
+GRAINE_TIRAGES = 2026
+VARIABLE_TCL = "rameaux"
+NOM_FIGURE_Q18 = "q18_moyennes"
+NOM_FIGURE_Q20 = "q20_centrees_reduites"
+
+# Question 21 : écart entre le premier et le troisième quartile, pour mesurer la largeur d'une loi.
+QUARTILES = (0.25, 0.75)
 
 # === Questions ===
 
@@ -351,6 +367,87 @@ def question_17(campagne: Campagne) -> None:
     print(f"    sans ombrage, les forêts sont identiques quel que soit E : {'oui' if temoins_identiques else 'non'}")
 
 
+def obtenir_valeurs_par_foret(campagne: Campagne, variable: str):
+    """Tableau des valeurs de la variable dans les forêts de la partie 3 : une ligne par forêt."""
+    forets = simulateur.obtenir_campagne(replace(campagne.reglages, R=NB_FORETS_TCL))
+    return ranger_par_foret(forets.arbres, variable)
+
+
+def tirer_z(valeurs_par_foret, n: int):
+    """Z_n, centrée et réduite avec les moments exacts de M_n, que l'on connaît puisque les forêts sont fixées."""
+    moyennes = tirer_moyennes(valeurs_par_foret, n, NB_REPETITIONS, GRAINE_TIRAGES)
+    return centrer_reduire(moyennes, calculer_moments_de_la_moyenne(valeurs_par_foret, n))
+
+
+def mesurer_ecart_interquartile(valeurs) -> float:
+    """Écart entre le troisième et le premier quartile : la largeur de la moitié centrale de la loi."""
+    premier, troisieme = np.quantile(valeurs, QUARTILES)
+    return float(troisieme - premier)
+
+
+def question_18(campagne: Campagne) -> None:
+    """Loi de M_n, construite en répétant le tirage d'un arbre dans chacune des n premières forêts."""
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    moyennes_par_n = {n: tirer_moyennes(valeurs, n, NB_REPETITIONS, GRAINE_TIRAGES) for n in TAILLES_N}
+    esperances_par_n = {n: calculer_moments_de_la_moyenne(valeurs, n).esperance for n in TAILLES_N}
+
+    print(f"Q18 loi de M_n : {NB_REPETITIONS} tirages pour chaque n, dans {len(valeurs)} forêts fixées")
+    print(f"    {'n':<6}{'min':>10}{'max':>10}{'asymétrie':>11}")
+    for n, moyennes in moyennes_par_n.items():
+        print(f"    {n:<6}{moyennes.min():>10.1f}{moyennes.max():>10.1f}{calculer_asymetrie(moyennes):>11.2f}")
+    sauver(tcl.tracer_moyennes(moyennes_par_n, esperances_par_n, VARIABLE_TCL), NOM_FIGURE_Q18)
+    print(f"    figure : figures/{NOM_FIGURE_Q18}.png et .pdf")
+
+
+def question_19(campagne: Campagne) -> None:
+    """
+    E(M_n) reste la moyenne des E(N_k) ; σ(M_n) est divisé par √n, car la variance d'une somme de variables
+    indépendantes est la somme de leurs variances : V(M_n) = (V(N_1) + ... + V(N_n)) / n².
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+
+    print("Q19 espérance et écart-type de M_n : observés sur les tirages, et exacts")
+    print(f"    {'n':<6}{'E observée':>12}{'E exacte':>11}{'σ observé':>11}{'σ exact':>10}{'σ exact × √n':>14}")
+    for n in TAILLES_N:
+        observes = calculer_moments(tirer_moyennes(valeurs, n, NB_REPETITIONS, GRAINE_TIRAGES))
+        exacts = calculer_moments_de_la_moyenne(valeurs, n)
+        print(f"    {n:<6}{observes.esperance:>12.1f}{exacts.esperance:>11.1f}{observes.ecart_type:>11.1f}"
+              f"{exacts.ecart_type:>10.1f}{exacts.ecart_type * np.sqrt(n):>14.1f}")
+
+
+def question_20(campagne: Campagne) -> None:
+    """Lois de Z_n et densité de N(0, 1) ; P(|Z_n| ≤ 1) s'approche de sa valeur pour la loi normale."""
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    z_par_n = {n: tirer_z(valeurs, n) for n in TAILLES_N}
+
+    print("Q20 lois de Z_n = (M_n − E(M_n)) / σ(M_n)")
+    print(f"    {'n':<6}{'P(|Z| ≤ 1)':>12}{'asymétrie':>11}")
+    for n, z in z_par_n.items():
+        print(f"    {n:<6}{np.mean(np.abs(z) <= 1):>12.3f}{calculer_asymetrie(z):>11.2f}")
+    print(f"    loi normale : P(|Z| ≤ 1) = {1 - PROBA_ECART_LOI_NORMALE:.3f}, asymétrie 0")
+    sauver(tcl.tracer_centrees_reduites({couples.NOMS_COURTS[VARIABLE_TCL]: z_par_n}), NOM_FIGURE_Q20)
+    print(f"    figure : figures/{NOM_FIGURE_Q20}.png et .pdf")
+
+
+def question_21(campagne: Campagne) -> None:
+    """
+    Sans centrer ni réduire, M_n se resserre autour de son espérance et sa loi finit en un point : on ne voit
+    plus sa forme. Z_n garde une largeur fixe, et c'est sa forme qui change, en devenant celle de N(0, 1).
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    premier_quartile_normal, troisieme_quartile_normal = stats.norm.ppf(QUARTILES)
+
+    print("Q21 largeur des lois : M_n se resserre, Z_n garde la même")
+    print(f"    {'n':<6}{'σ(M_n)':>10}{'écart interquartile M_n':>25}{'écart interquartile Z_n':>25}")
+    for n in TAILLES_N:
+        moyennes = tirer_moyennes(valeurs, n, NB_REPETITIONS, GRAINE_TIRAGES)
+        z = tirer_z(valeurs, n)
+        print(f"    {n:<6}{calculer_moments_de_la_moyenne(valeurs, n).ecart_type:>10.1f}"
+              f"{mesurer_ecart_interquartile(moyennes):>25.1f}{mesurer_ecart_interquartile(z):>25.2f}")
+    print("    loi normale centrée réduite : écart interquartile "
+          f"{troisieme_quartile_normal - premier_quartile_normal:.2f}")
+
+
 QUESTIONS = {
     1: question_1,
     2: question_2,
@@ -369,6 +466,10 @@ QUESTIONS = {
     15: question_15,
     16: question_16,
     17: question_17,
+    18: question_18,
+    19: question_19,
+    20: question_20,
+    21: question_21,
 }
 
 # === Fonctions ===
