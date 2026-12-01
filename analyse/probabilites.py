@@ -63,6 +63,52 @@ def calculer_ecarts(valeurs, moments: Moments) -> Ecarts:
     return Ecarts(au_dessus=np.mean(valeurs > borne_haute), au_dessous=np.mean(valeurs < borne_basse))
 
 
+def calculer_covariance(x, y) -> float:
+    """Cov(X, Y) = E[(X − E(X))(Y − E(Y))], sous la loi uniforme sur les couples (x_i, y_i)."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    return float(np.mean((x - x.mean()) * (y - y.mean())))
+
+
+def calculer_correlation(x, y) -> float:
+    """Coefficient de corrélation linéaire : ρ = Cov(X, Y) / (σ(X) σ(Y)), toujours entre −1 et 1."""
+    return calculer_covariance(x, y) / (calculer_moments(x).ecart_type * calculer_moments(y).ecart_type)
+
+
+def calculer_correlation_des_rangs(x, y) -> float:
+    """
+    Corrélation linéaire entre les rangs de X et ceux de Y (Spearman). Elle vaut 1 dès que Y croît avec X,
+    même si la liaison n'est pas une droite : l'écart avec ρ mesure ce que la linéarité fait perdre.
+    """
+    return float(stats.spearmanr(x, y).statistic)
+
+
+def calculer_droite(x, y) -> tuple[float, float]:
+    """Droite des moindres carrés y = a x + b, avec a = Cov(X, Y) / V(X) et b = E(Y) − a E(X)."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    pente = calculer_covariance(x, y) / calculer_moments(x).variance
+    return pente, float(y.mean() - pente * x.mean())
+
+
+def calculer_residus(x, y):
+    """Écart vertical de chaque point à la droite des moindres carrés : y_i − (a x_i + b)."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    pente, ordonnee = calculer_droite(x, y)
+    return y - (pente * x + ordonnee)
+
+
+def numeroter_classes(valeurs, bornes):
+    """
+    Numéro de la classe de chaque valeur, de 0 à len(bornes) − 2 : la classe i va de bornes[i] inclus à
+    bornes[i + 1] exclu, sauf la dernière qui garde aussi sa borne haute.
+    """
+    numero_derniere_classe = len(bornes) - 2
+    numeros = np.searchsorted(bornes, valeurs, side="right") - 1
+    return np.clip(numeros, 0, numero_derniere_classe)
+
+
 def calculer_asymetrie(valeurs) -> float:
     """Coefficient d'asymétrie : moyenne des cubes des écarts à l'espérance, divisée par σ³."""
     return float(stats.skew(np.asarray(valeurs, dtype=float)))

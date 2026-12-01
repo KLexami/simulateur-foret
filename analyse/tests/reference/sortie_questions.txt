@@ -23,3 +23,35 @@ Q5  écarts de plus d'un écart-type
 Q6  hauteur : E = 39.99, σ = 18.59, médiane = 42, mode = 60
     P(H = 60) = 0.292   P(H >= 59) = 0.360   P(H <= 10) = 0.038   min = 4
     figure : figures/q6_hauteur.png et .pdf
+
+Q7  nuages de points des trois couples : figures/q7_nuages.png et .pdf
+
+Q8  covariance et corrélation linéaire
+    couple                  Cov(X,Y)       ρ
+    nœuds / feuilles       107796.32   0.999
+    cime / étendue            110.24   0.836
+    nœuds / cime            10368.59   0.770
+
+Q9  signe de la covariance et droite des moindres carrés y = a x + b
+    couple                a = Cov/V(X)        b      ρ²
+    nœuds / feuilles            0.2215    -1.66   0.998
+    cime / étendue              0.2956     3.24   0.698
+    nœuds / cime                0.0213    26.05   0.592
+
+Q10 changement d'unité : cime et étendue multipliées par 100
+    couple                            Cov(X,Y)       ρ
+    nœuds / feuilles                 107796.32   0.999
+    cime / étendue                      110.24   0.836
+    cime×100 / étendue×100          1102443.15   0.836
+    la covariance est multipliée par 100² = 10000, ρ ne bouge pas : la covariance seule ne dit pas quel couple est le plus lié
+
+Q11 ce que ρ ne dit pas
+    couple                     ρ  ρ des rangs
+    nœuds / feuilles       0.999        0.998
+    cime / étendue         0.836        0.888
+    nœuds / cime           0.770        0.950
+    par quintile de nœuds (des plus petits aux plus grands arbres) :
+      σ de l'écart des feuilles à la droite :    1.6    2.9    5.9    8.4   12.9
+      cime moyenne                         :   14.0   24.1   40.7   56.2   60.7
+    arbres de hauteur S = 60 : P = 0.292, cime entre 57.3 et 63.8, étendue entre 12.9 et 41.7
+    figure : figures/q11_limites_correlation.png et .pdf

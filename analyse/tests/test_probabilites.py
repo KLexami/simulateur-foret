@@ -6,12 +6,17 @@ Tests des calculs de probabilités, sur des lois qui se calculent à la main.
 
 import pytest
 
-from probabilites import (PROBA_ECART_LOI_NORMALE, calculer_asymetrie, calculer_ecarts, calculer_mode,
-                          calculer_moments, proba_superieure)
+from probabilites import (PROBA_ECART_LOI_NORMALE, calculer_asymetrie, calculer_correlation,
+                          calculer_correlation_des_rangs, calculer_covariance, calculer_droite, calculer_ecarts,
+                          calculer_mode, calculer_moments, calculer_residus, numeroter_classes, proba_superieure)
 
 # === Constantes ===
 
 FACES_DU_DE = [1, 2, 3, 4, 5, 6]
+CARRES_DES_FACES = [face ** 2 for face in FACES_DU_DE]
+
+# Changement d'unité des tests : des mètres aux centimètres.
+CENTIMETRES_PAR_METRE = 100
 
 # === Tests ===
 
@@ -53,3 +58,58 @@ def test_le_mode_est_la_valeur_la_plus_frequente():
 
 def test_la_reference_de_la_loi_normale_est_celle_des_tables():
     assert PROBA_ECART_LOI_NORMALE == pytest.approx(0.3173, abs=1e-4)
+
+
+def test_la_covariance_d_une_variable_avec_elle_meme_est_sa_variance():
+    assert calculer_covariance(FACES_DU_DE, FACES_DU_DE) == pytest.approx(35 / 12)
+
+
+def test_changer_d_unite_multiplie_la_covariance_mais_pas_la_correlation():
+    faces_en_centimetres = [CENTIMETRES_PAR_METRE * face for face in FACES_DU_DE]
+
+    assert calculer_covariance(faces_en_centimetres, CARRES_DES_FACES) == pytest.approx(
+        CENTIMETRES_PAR_METRE * calculer_covariance(FACES_DU_DE, CARRES_DES_FACES))
+    assert calculer_correlation(faces_en_centimetres, CARRES_DES_FACES) == pytest.approx(
+        calculer_correlation(FACES_DU_DE, CARRES_DES_FACES))
+
+
+def test_la_correlation_vaut_1_ou_moins_1_quand_les_points_sont_sur_une_droite():
+    assert calculer_correlation(FACES_DU_DE, [2 * face for face in FACES_DU_DE]) == pytest.approx(1)
+    assert calculer_correlation(FACES_DU_DE, [-face for face in FACES_DU_DE]) == pytest.approx(-1)
+
+
+def test_la_correlation_des_rangs_vaut_1_pour_une_liaison_croissante_qui_n_est_pas_une_droite():
+    exponentielles = [10 ** face for face in FACES_DU_DE]
+
+    assert calculer_correlation_des_rangs(FACES_DU_DE, exponentielles) == pytest.approx(1)
+    assert calculer_correlation(FACES_DU_DE, exponentielles) < 0.9
+
+
+def test_la_droite_des_moindres_carres_retrouve_une_droite_exacte():
+    pente, ordonnee = calculer_droite(FACES_DU_DE, [3 * face - 2 for face in FACES_DU_DE])
+
+    assert pente == pytest.approx(3)
+    assert ordonnee == pytest.approx(-2)
+
+
+def test_les_residus_sont_nuls_quand_les_points_sont_sur_la_droite():
+    residus = calculer_residus(FACES_DU_DE, [3 * face - 2 for face in FACES_DU_DE])
+
+    assert residus == pytest.approx([0] * len(FACES_DU_DE))
+
+
+def test_les_residus_sont_les_ecarts_verticaux_a_la_droite():
+    # Les points (0, 0), (1, 2) et (2, 1) ont pour droite y = 0,5 x + 0,5.
+    assert calculer_residus([0, 1, 2], [0, 2, 1]) == pytest.approx([-0.5, 1, -0.5])
+
+
+def test_chaque_valeur_recoit_le_numero_de_sa_classe():
+    bornes = [0, 10, 20, 30]
+
+    assert list(numeroter_classes([0, 5, 10, 19, 25], bornes)) == [0, 0, 1, 1, 2]
+
+
+def test_la_plus_grande_borne_appartient_a_la_derniere_classe():
+    bornes = [0, 10, 20, 30]
+
+    assert list(numeroter_classes([30], bornes)) == [2]
