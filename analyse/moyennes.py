@@ -36,26 +36,30 @@ def calculer_moments_de_la_moyenne(valeurs_par_foret, n: int) -> Moments:
     return Moments(esperance=forets.mean(), variance=variance, ecart_type=np.sqrt(variance))
 
 
-def tirer_moyennes(valeurs_par_foret, n: int, nb_repetitions: int, graine: int, proba_recopie: float = 0):
+def tirer_termes(valeurs_par_foret, n: int, nb_repetitions: int, graine: int, proba_recopie: float = 0):
     """
-    nb_repetitions tirages de M_n. Pour chaque k, on tire un arbre de la forêt k ; avec la probabilité
-    proba_recopie, on garde plutôt la valeur précédente. Avec 0, les N_k sont indépendants ; au-dessus, deux
-    termes voisins sont souvent le même arbre, et les N_k deviennent dépendants.
+    Tableau nb_repetitions × n des termes N_1, ..., N_n tirés. Pour chaque k, on tire un arbre de la forêt k ;
+    avec la probabilité proba_recopie, on garde plutôt le terme précédent. Avec 0, les N_k sont indépendants ;
+    au-dessus, deux termes voisins sont souvent le même arbre, et les N_k deviennent dépendants.
 
     Le générateur dépend de la graine et de n : les tirages d'une taille ne changent pas avec les autres tailles
     demandées, ni avec l'ordre des questions.
     """
     generateur = np.random.default_rng([graine, n])
     nb_arbres = valeurs_par_foret.shape[1]
+    termes = np.empty((nb_repetitions, n))
 
-    valeurs = valeurs_par_foret[0, generateur.integers(nb_arbres, size=nb_repetitions)]
-    sommes = valeurs.copy()
+    termes[:, 0] = valeurs_par_foret[0, generateur.integers(nb_arbres, size=nb_repetitions)]
     for foret in range(1, n):
         nouveaux_arbres = valeurs_par_foret[foret, generateur.integers(nb_arbres, size=nb_repetitions)]
         recopies = generateur.random(nb_repetitions) < proba_recopie
-        valeurs = np.where(recopies, valeurs, nouveaux_arbres)
-        sommes += valeurs
-    return sommes / n
+        termes[:, foret] = np.where(recopies, termes[:, foret - 1], nouveaux_arbres)
+    return termes
+
+
+def tirer_moyennes(valeurs_par_foret, n: int, nb_repetitions: int, graine: int, proba_recopie: float = 0):
+    """nb_repetitions tirages de M_n = (N_1 + ... + N_n) / n, les termes étant tirés par tirer_termes."""
+    return tirer_termes(valeurs_par_foret, n, nb_repetitions, graine, proba_recopie).mean(axis=1)
 
 
 def centrer_reduire(moyennes, moments: Moments):

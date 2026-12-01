@@ -8,6 +8,9 @@ Point d'entrée des analyses du projet de probabilités : une fonction par quest
 Les données sont produites par le simulateur. Depuis la racine du dépôt, ses réglages par défaut donnent
 directement la forêt du sujet, écrite dans data/foret_base :
     ./build/foret simuler
+
+Les autres campagnes (section 2.3, partie 3) ont les mêmes réglages sauf un : simulateur.py les produit au
+premier besoin et les garde dans data/, sous un nom tiré de leurs réglages.
 """
 
 # === Imports ===
@@ -27,7 +30,7 @@ import tcl
 from donnees import Campagne, lire_campagne
 from graphiques import appliquer_style, ecrire_a_la_francaise, sauver
 from moyennes import (calculer_moments_de_la_moyenne, calculer_seuil_du_hasard, centrer_reduire,
-                      mesurer_distance_a_la_loi_normale, ranger_par_foret, tirer_moyennes)
+                      mesurer_distance_a_la_loi_normale, ranger_par_foret, tirer_moyennes, tirer_termes)
 from probabilites import (PROBA_ECART_LOI_NORMALE, calculer_asymetrie, calculer_correlation,
                           calculer_correlation_des_rangs, calculer_covariance, calculer_droite, calculer_ecarts,
                           calculer_mode, calculer_moments, calculer_residus, numeroter_classes, proba_superieure)
@@ -93,6 +96,18 @@ VARIABLES_SECTION_3_2 = ("rameaux", "cime", "hauteur")
 NOM_FIGURE_Q22 = "q22_lois_initiales"
 NOM_FIGURE_Q23 = "q23_convergence"
 NOM_FIGURE_Q25 = "q25_distances"
+
+# Question 27 : on compare les lois des premières variables N_k, une forêt chacune.
+NB_FORETS_COMPAREES_Q27 = 5
+NOM_FIGURE_Q27 = "q27_lois_des_forets"
+
+# Questions 29 à 31 : probabilité de recopier l'arbre précédent au lieu d'en tirer un nouveau. Avec 0, on
+# retrouve l'expérience indépendante ; avec 1, les n termes sont tous le premier arbre.
+PROBAS_RECOPIE = (0, 0.5, 0.9, 1)
+NOM_FIGURE_Q30 = "q30_dependance"
+
+# Question 29 : la dépendance se voit déjà entre les deux premiers termes.
+NB_TERMES_Q29 = 2
 
 # === Questions ===
 
@@ -528,6 +543,122 @@ def question_26(campagne: Campagne) -> None:
         print(f"    {couples.NOMS_COURTS[variable]:<10}{asymetrie_initiale:>7.2f}{colonnes}")
 
 
+def question_27(campagne: Campagne) -> None:
+    """
+    N_k suit la loi uniforme sur les arbres de la forêt k. Les forêts ont les mêmes réglages, mais pas les mêmes
+    arbres : les N_k n'ont donc pas exactement la même loi, seulement des lois voisines.
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    esperances = valeurs.mean(axis=1)
+    ecarts_types = valeurs.std(axis=1)
+    plus_grand_ecart = max(stats.ks_2samp(valeurs[0], valeurs[foret]).statistic for foret in range(1, len(valeurs)))
+
+    print("Q27 les N_k ont-ils la même loi ?")
+    print(f"    {'terme':<10}{'E':>10}{'σ':>10}{'médiane':>10}{'asymétrie':>11}")
+    for foret in range(NB_FORETS_COMPAREES_Q27):
+        moments = calculer_moments(valeurs[foret])
+        print(f"    {'N_' + str(foret + 1):<10}{moments.esperance:>10.1f}{moments.ecart_type:>10.1f}"
+              f"{np.median(valeurs[foret]):>10.1f}{calculer_asymetrie(valeurs[foret]):>11.2f}")
+    print(f"    sur les {len(valeurs)} forêts : E(N_k) entre {esperances.min():.1f} et {esperances.max():.1f}, "
+          f"σ(N_k) entre {ecarts_types.min():.1f} et {ecarts_types.max():.1f}")
+    print(f"    plus grand écart entre la fonction de répartition de N_1 et celle d'un autre N_k : "
+          f"{plus_grand_ecart:.3f}")
+    sauver(tcl.tracer_lois_des_forets(valeurs, NB_FORETS_COMPAREES_Q27, VARIABLE_TCL), NOM_FIGURE_Q27)
+    print(f"    figure : figures/{NOM_FIGURE_Q27}.png et .pdf")
+
+
+def question_28(campagne: Campagne) -> None:
+    """
+    Le TCL du cours demande des variables indépendantes, de même loi, de variance finie. L'indépendance et la
+    variance finie sont acquises ; la même loi ne l'est pas (question 27). Des versions du TCL admettent des lois
+    différentes, pourvu qu'aucun terme ne pèse à lui seul dans la variance de la somme. On le vérifie, puis on
+    compare avec des tirages indépendants de même loi : celle de tous les arbres des forêts réunis.
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    n = TAILLES_N[-1]
+    variances = valeurs[:n].var(axis=1)
+    toutes_forets_reunies = np.broadcast_to(valeurs.ravel(), (n, valeurs.size))
+    seuil = calculer_seuil_du_hasard(NB_REPETITIONS)
+
+    print("Q28 hypothèses du TCL dans notre expérience")
+    print("    indépendance : oui, chaque arbre est tiré sans tenir compte des autres")
+    print("    variance finie : oui, le nombre de nœuds est borné par le simulateur")
+    print("    même loi : non, chaque N_k a la loi de sa forêt (question 27)")
+    print(f"    part du plus grand V(N_k) dans V(N_1) + ... + V(N_{n}) : {variances.max() / variances.sum():.3f}")
+    print(f"    distance à N(0, 1) pour n = {n} (seuil du hasard : {seuil:.4f}) :")
+    print(f"      avec la loi de chaque forêt   : {mesurer_distance_a_la_loi_normale(tirer_z(valeurs, n)):.4f}")
+    print(f"      avec une même loi pour tous   : "
+          f"{mesurer_distance_a_la_loi_normale(tirer_z(toutes_forets_reunies, n)):.4f}")
+
+
+def tirer_z_avec_recopie(valeurs_par_foret, n: int, proba_recopie: float):
+    """
+    Z_n quand les termes peuvent recopier le précédent. Les moments exacts de M_n ne sont plus ceux de termes
+    indépendants : on centre et on réduit avec l'espérance et l'écart-type observés sur les tirages.
+    """
+    moyennes = tirer_moyennes(valeurs_par_foret, n, NB_REPETITIONS, GRAINE_TIRAGES, proba_recopie)
+    return centrer_reduire(moyennes, calculer_moments(moyennes))
+
+
+def nommer_recopie(proba_recopie: float) -> str:
+    """« p = 0,5 » : le nom d'une expérience dans les tableaux et les figures."""
+    return f"p = {ecrire_a_la_francaise(proba_recopie, decimales=1)}"
+
+
+def question_29(campagne: Campagne) -> None:
+    """
+    Nouvelle expérience : N_1 est tiré dans la forêt 1 ; ensuite, pour chaque k, avec la probabilité p on
+    recopie N_(k−1), sinon on tire un arbre de la forêt k. Deux termes voisins sont alors le même arbre avec une
+    probabilité au moins p : savoir N_(k−1) renseigne sur N_k, les variables ne sont plus indépendantes.
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    print("Q29 expérience dépendante : chaque terme recopie le précédent avec la probabilité p")
+    print(f"    {'p':<10}{'ρ(N_1, N_2) observé':>22}")
+    for proba_recopie in PROBAS_RECOPIE:
+        termes = tirer_termes(valeurs, NB_TERMES_Q29, NB_REPETITIONS, GRAINE_TIRAGES, proba_recopie)
+        print(f"    {nommer_recopie(proba_recopie):<10}{calculer_correlation(termes[:, 0], termes[:, 1]):>22.3f}")
+
+
+def question_30(campagne: Campagne) -> None:
+    """
+    Lois de Z_n dans l'expérience dépendante, une ligne par valeur de p. La ligne p = 0 reprend les tirages de
+    l'expérience indépendante, mais réduits avec les moments observés : ses distances diffèrent un peu de
+    celles de la question 25, qui utilise les moments exacts.
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    z_par_recopie = {nommer_recopie(proba_recopie): {n: tirer_z_avec_recopie(valeurs, n, proba_recopie)
+                                                     for n in TAILLES_N}
+                     for proba_recopie in PROBAS_RECOPIE}
+
+    print(f"Q30 distance de Kolmogorov entre Z_n et N(0, 1) (seuil du hasard : "
+          f"{calculer_seuil_du_hasard(NB_REPETITIONS):.4f})")
+    print(f"    {'':<10}" + "".join(f"{'n=' + str(n):>9}" for n in TAILLES_N))
+    for nom, z_par_n in z_par_recopie.items():
+        print(f"    {nom:<10}" + "".join(f"{mesurer_distance_a_la_loi_normale(z):>9.4f}" for z in z_par_n.values()))
+    sauver(tcl.tracer_centrees_reduites(z_par_recopie), NOM_FIGURE_Q30)
+    print(f"    figure : figures/{NOM_FIGURE_Q30}.png et .pdf")
+
+
+def question_31(campagne: Campagne) -> None:
+    """
+    Plus les termes se recopient, moins il y a de tirages réellement différents parmi les n : σ(M_n) baisse
+    moins vite que σ / √n, et la loi de Z_n reste celle d'une moyenne de peu de termes. Avec p = 1, M_n est un
+    seul arbre, et le TCL ne s'applique plus du tout.
+    """
+    valeurs = obtenir_valeurs_par_foret(campagne, VARIABLE_TCL)
+    n = TAILLES_N[-1]
+    ecart_type_independant = calculer_moments_de_la_moyenne(valeurs, n).ecart_type
+
+    print(f"Q31 rôle de l'indépendance, pour n = {n}")
+    print(f"    {'p':<10}{'σ(M_n)':>10}{'σ(M_n) / σ indépendant':>25}{'d à N(0, 1)':>14}")
+    for proba_recopie in PROBAS_RECOPIE:
+        moyennes = tirer_moyennes(valeurs, n, NB_REPETITIONS, GRAINE_TIRAGES, proba_recopie)
+        ecart_type = calculer_moments(moyennes).ecart_type
+        distance = mesurer_distance_a_la_loi_normale(tirer_z_avec_recopie(valeurs, n, proba_recopie))
+        print(f"    {nommer_recopie(proba_recopie):<10}{ecart_type:>10.1f}{ecart_type / ecart_type_independant:>25.2f}"
+              f"{distance:>14.4f}")
+
+
 QUESTIONS = {
     1: question_1,
     2: question_2,
@@ -555,6 +686,11 @@ QUESTIONS = {
     24: question_24,
     25: question_25,
     26: question_26,
+    27: question_27,
+    28: question_28,
+    29: question_29,
+    30: question_30,
+    31: question_31,
 }
 
 # === Fonctions ===

@@ -166,3 +166,45 @@ Q26 asymétrie de Z_n : observée, et prévue par γ / √n
     nœuds        1.44    1.09 / 1.02    0.62 / 0.64    0.45 / 0.46    0.31 / 0.32    0.17 / 0.14
     cime        -0.07   -0.08 /-0.05   -0.04 /-0.03   -0.01 /-0.02   -0.04 /-0.02    0.01 /-0.01
     hauteur     -0.15   -0.13 /-0.10   -0.08 /-0.07   -0.04 /-0.05   -0.05 /-0.03    0.00 /-0.01
+
+Q27 les N_k ont-ils la même loi ?
+    terme              E         σ   médiane  asymétrie
+    N_1            613.5     697.7     315.0       1.57
+    N_2            614.9     718.6     285.0       1.49
+    N_3            612.2     692.8     304.5       1.42
+    N_4            618.8     719.8     285.5       1.42
+    N_5            618.6     693.3     270.5       1.31
+    sur les 100 forêts : E(N_k) entre 605.1 et 625.0, σ(N_k) entre 640.9 et 755.7
+    plus grand écart entre la fonction de répartition de N_1 et celle d'un autre N_k : 0.070
+    figure : figures/q27_lois_des_forets.png et .pdf
+
+Q28 hypothèses du TCL dans notre expérience
+    indépendance : oui, chaque arbre est tiré sans tenir compte des autres
+    variance finie : oui, le nombre de nœuds est borné par le simulateur
+    même loi : non, chaque N_k a la loi de sa forêt (question 27)
+    part du plus grand V(N_k) dans V(N_1) + ... + V(N_100) : 0.012
+    distance à N(0, 1) pour n = 100 (seuil du hasard : 0.0136) :
+      avec la loi de chaque forêt   : 0.0095
+      avec une même loi pour tous   : 0.0145
+
+Q29 expérience dépendante : chaque terme recopie le précédent avec la probabilité p
+    p            ρ(N_1, N_2) observé
+    p = 0,0                   -0.013
+    p = 0,5                    0.492
+    p = 0,9                    0.907
+    p = 1,0                    1.000
+
+Q30 distance de Kolmogorov entre Z_n et N(0, 1) (seuil du hasard : 0.0136)
+                    n=2      n=5     n=10     n=20    n=100
+    p = 0,0      0.1138   0.0479   0.0357   0.0219   0.0113
+    p = 0,5      0.1577   0.1007   0.0727   0.0485   0.0217
+    p = 0,9      0.1859   0.1718   0.1557   0.1247   0.0650
+    p = 1,0      0.1918   0.1896   0.1904   0.1911   0.1898
+    figure : figures/q30_dependance.png et .pdf
+
+Q31 rôle de l'indépendance, pour n = 100
+    p             σ(M_n)   σ(M_n) / σ indépendant   d à N(0, 1)
+    p = 0,0         70.9                     1.01        0.0113
+    p = 0,5        121.0                     1.72        0.0217
+    p = 0,9        293.0                     4.17        0.0650
+    p = 1,0        691.7                     9.84        0.1898

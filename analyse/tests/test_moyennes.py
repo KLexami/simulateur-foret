@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from moyennes import (calculer_moments_de_la_moyenne, calculer_seuil_du_hasard, centrer_reduire,
-                      mesurer_distance_a_la_loi_normale, ranger_par_foret, tirer_moyennes)
+                      mesurer_distance_a_la_loi_normale, ranger_par_foret, tirer_moyennes, tirer_termes)
 from probabilites import Moments
 
 # === Constantes ===
@@ -89,3 +89,24 @@ def test_un_tirage_de_loi_normale_est_tres_proche_de_la_loi_normale():
 def test_le_seuil_du_hasard_est_celui_des_tables_de_kolmogorov():
     # Valeur critique de Kolmogorov à 95 % : 1,358 / √N.
     assert calculer_seuil_du_hasard(NB_REPETITIONS) == pytest.approx(1.358 / NB_REPETITIONS ** 0.5, rel=1e-3)
+
+
+def test_le_terme_k_est_un_arbre_de_la_foret_k():
+    termes = tirer_termes(DEUX_FORETS, n=2, nb_repetitions=NB_REPETITIONS, graine=GRAINE)
+
+    assert termes.shape == (NB_REPETITIONS, 2)
+    assert set(termes[:, 0].tolist()) == {0.0, 2.0}
+    assert set(termes[:, 1].tolist()) == {10.0}
+
+
+def test_en_recopiant_toujours_tous_les_termes_sont_le_premier():
+    termes = tirer_termes(DEUX_FORETS, n=2, nb_repetitions=NB_REPETITIONS, graine=GRAINE, proba_recopie=1)
+
+    assert np.array_equal(termes[:, 1], termes[:, 0])
+
+
+def test_la_moyenne_tiree_est_la_moyenne_des_termes_tires():
+    termes = tirer_termes(DEUX_FORETS, n=2, nb_repetitions=NB_REPETITIONS, graine=GRAINE)
+    moyennes = tirer_moyennes(DEUX_FORETS, n=2, nb_repetitions=NB_REPETITIONS, graine=GRAINE)
+
+    assert moyennes == pytest.approx(termes.mean(axis=1))
