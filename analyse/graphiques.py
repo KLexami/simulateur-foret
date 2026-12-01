@@ -12,6 +12,7 @@ from donnees import DOSSIER_ANALYSE
 
 DOSSIER_FIGURES = DOSSIER_ANALYSE / "figures"
 FORMATS = ("png", "pdf")
+DECIMALES_PAR_DEFAUT = 2
 
 COULEUR_PRINCIPALE = "#3b6fb6"
 COULEUR_ESPERANCE = "crimson"
@@ -38,6 +39,11 @@ STYLE = {
 }
 
 # === Fonctions ===
+
+
+def ecrire_a_la_francaise(nombre: float, decimales: int = DECIMALES_PAR_DEFAUT) -> str:
+    """« 0,25 » : un nombre décimal écrit avec une virgule, comme dans le rapport."""
+    return f"{nombre:.{decimales}f}".replace(".", ",")
 
 
 def appliquer_style() -> None:

@@ -21,7 +21,7 @@ from probabilites import calculer_correlation, calculer_covariance, calculer_dro
 COUPLES = (("rameaux", "feuilles"), ("cime", "extension"), ("rameaux", "cime"))
 
 # Noms courts des colonnes du simulateur, pour les tableaux affichés dans la console.
-NOMS_COURTS = {"rameaux": "nœuds", "feuilles": "feuilles", "cime": "cime", "extension": "étendue"}
+NOMS_COURTS = {"rameaux": "nœuds", "feuilles": "feuilles", "cime": "cime", "extension": "étendue", "hauteur": "hauteur"}
 
 TAILLE_FIGURE = (14, 4.4)
 TAILLE_TITRE = 11

@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from donnees import Campagne
-from graphiques import COULEUR_ESPERANCE, COULEUR_MEDIANE, COULEUR_PRINCIPALE, LIBELLES
+from graphiques import COULEUR_ESPERANCE, COULEUR_MEDIANE, COULEUR_PRINCIPALE, LIBELLES, ecrire_a_la_francaise
 from probabilites import calculer_moments
 
 # === Constantes ===
@@ -41,8 +41,7 @@ HAUTEUR_ANNOTATION = 0.75
 def decrire_reglages(campagne: Campagne) -> str:
     """Les réglages de la forêt, écrits comme dans le rapport : « K=500, S=60, A=0,25, E=3 »."""
     reglages = campagne.reglages
-    A_francais = f"{reglages.A:.2f}".replace(".", ",")
-    return f"K={reglages.K}, S={reglages.S}, A={A_francais}, E={reglages.E}"
+    return f"K={reglages.K}, S={reglages.S}, A={ecrire_a_la_francaise(reglages.A)}, E={reglages.E}"
 
 
 def tracer_lois(campagne: Campagne):

@@ -14,13 +14,16 @@ directement la forêt du sujet, écrite dans data/foret_base :
 
 import argparse
 import sys
+from dataclasses import replace
 
 import numpy as np
 
 import couples
 import lois
+import parametres
+import simulateur
 from donnees import Campagne, lire_campagne
-from graphiques import appliquer_style, sauver
+from graphiques import appliquer_style, ecrire_a_la_francaise, sauver
 from probabilites import (PROBA_ECART_LOI_NORMALE, calculer_asymetrie, calculer_correlation,
                           calculer_correlation_des_rangs, calculer_covariance, calculer_droite, calculer_ecarts,
                           calculer_mode, calculer_moments, calculer_residus, numeroter_classes, proba_superieure)
@@ -48,6 +51,24 @@ COUPLES_Q10 = (("rameaux", "feuilles"), COUPLE_CHANGE_D_UNITE)
 
 # Question 11 : on découpe les arbres en cinq tranches de même effectif selon leur nombre de nœuds.
 NB_TRANCHES_Q11 = 5
+
+# Section 2.3 : on ne change qu'un réglage de la forêt du sujet à la fois.
+VALEURS_A = (0.1, 0.2, 0.3, 0.4)
+VARIABLES_SECTION_2_3 = ("cime", "rameaux")
+NOM_FIGURE_Q14 = "q14_ombrage"
+
+# Question 15 : toutes les caractéristiques d'un arbre, pour voir lesquelles l'ombrage touche le plus.
+VARIABLES_Q15 = ("rameaux", "feuilles", "extension", "cime", "hauteur")
+
+# Question 16 : on passe de l'ombrage le plus faible au plus fort en écartant aussi les arbres.
+E_CHANGE_EN_MEME_TEMPS = 8
+
+# Question 17 : l'espacement entre les arbres, avec une série témoin sans ombrage. Le témoin pousse pendant
+# S_TEMOIN saisons seulement : assez peu pour qu'aucun arbre n'atteigne le nombre maximal de rameaux.
+VALEURS_E = (1, 2, 3, 5, 8)
+A_TEMOIN = 0
+S_TEMOIN = 20
+NOM_FIGURE_Q17 = "q17_espacement"
 
 # === Questions ===
 
@@ -215,6 +236,121 @@ def afficher_arbres_au_sommet(campagne: Campagne) -> None:
           f"étendue entre {extensions[au_sommet].min():.1f} et {extensions[au_sommet].max():.1f}")
 
 
+def question_12(campagne: Campagne) -> None:
+    """Quatre forêts qui ne diffèrent de celle du sujet que par l'intensité de l'ombrage A."""
+    print("Q12 forêts simulées en ne changeant que l'ombrage")
+    for foret in simulateur.faire_varier(campagne.reglages, "A", VALEURS_A):
+        print(f"    {lois.decrire_reglages(foret)} : {len(foret.arbres)} arbres, "
+              f"data/{simulateur.nommer_campagne(foret.reglages)}_arbres.csv")
+
+
+def question_13(campagne: Campagne) -> None:
+    """Espérance et écart-type de l'altitude de la cime et du nombre de nœuds, pour chaque valeur de A."""
+    print("Q13 espérance et écart-type selon l'ombrage")
+    print(f"    {'A':<6}" + "".join(f"{'E(' + couples.NOMS_COURTS[variable] + ')':>12}"
+                                    f"{'σ(' + couples.NOMS_COURTS[variable] + ')':>12}"
+                                    for variable in VARIABLES_SECTION_2_3))
+    for foret in simulateur.faire_varier(campagne.reglages, "A", VALEURS_A):
+        moments = [calculer_moments(foret.arbres[variable]) for variable in VARIABLES_SECTION_2_3]
+        print(f"    {ecrire_a_la_francaise(foret.reglages.A):<6}"
+              + "".join(f"{moment.esperance:>12.2f}{moment.ecart_type:>12.2f}" for moment in moments))
+
+
+def question_14(campagne: Campagne) -> None:
+    """Espérance et écart-type en fonction de A, une colonne par variable."""
+    forets = simulateur.faire_varier(campagne.reglages, "A", VALEURS_A)
+    sauver(parametres.tracer_effet(forets, "A", VARIABLES_SECTION_2_3), NOM_FIGURE_Q14)
+    print(f"Q14 effet de l'ombrage : figures/{NOM_FIGURE_Q14}.png et .pdf")
+
+
+def question_15(campagne: Campagne) -> None:
+    """
+    Plus d'ombre, des arbres plus petits : on compare la baisse relative de chaque caractéristique quand A passe
+    de la plus petite à la plus grande valeur. Les comptages (nœuds, feuilles) baissent bien plus que les
+    longueurs, et les arbres qui atteignent la hauteur S se raréfient.
+    """
+    forets = simulateur.faire_varier(campagne.reglages, "A", VALEURS_A)
+    peu_ombragee, tres_ombragee = forets[0], forets[-1]
+
+    print("Q15 effet de l'ombrage sur chaque caractéristique (espérances)")
+    print(f"    {'variable':<12}" + "".join(f"{'A=' + ecrire_a_la_francaise(foret.reglages.A):>10}" for foret in forets)
+          + f"{'variation':>12}")
+    for variable in VARIABLES_Q15:
+        esperances = [calculer_moments(foret.arbres[variable]).esperance for foret in forets]
+        variation = esperances[-1] / esperances[0] - 1
+        print(f"    {couples.NOMS_COURTS[variable]:<12}" + "".join(f"{esperance:>10.1f}" for esperance in esperances)
+              + f"{variation:>11.0%}")
+
+    S = campagne.reglages.S
+    print(f"    {'P(H = S)':<12}" + "".join(f"{np.mean(foret.arbres['hauteur'] == S):>10.3f}" for foret in forets))
+    print(f"    σ / E des nœuds : {ecrire_coefficient_de_variation(peu_ombragee)} pour A = "
+          f"{ecrire_a_la_francaise(peu_ombragee.reglages.A)}, {ecrire_coefficient_de_variation(tres_ombragee)} "
+          f"pour A = {ecrire_a_la_francaise(tres_ombragee.reglages.A)}")
+
+
+def ecrire_coefficient_de_variation(campagne: Campagne) -> str:
+    """σ / E du nombre de nœuds : la dispersion rapportée à la taille moyenne."""
+    moments = calculer_moments(campagne.arbres["rameaux"])
+    return f"{moments.ecart_type / moments.esperance:.2f}"
+
+
+def question_16(campagne: Campagne) -> None:
+    """
+    Si l'on change deux réglages à la fois, on ne peut plus dire lequel a produit l'effet observé. Exemple :
+    on renforce l'ombrage en écartant aussi les arbres ; la cime monte, comme si l'ombre la faisait grandir.
+    """
+    reglages = campagne.reglages
+    A_faible, A_fort = VALEURS_A[0], VALEURS_A[-1]
+    comparaisons = (
+        (f"A={ecrire_a_la_francaise(A_faible)}, E={reglages.E}", replace(reglages, A=A_faible)),
+        (f"A={ecrire_a_la_francaise(A_fort)}, E={reglages.E}", replace(reglages, A=A_fort)),
+        (f"A={ecrire_a_la_francaise(A_fort)}, E={E_CHANGE_EN_MEME_TEMPS}",
+         replace(reglages, A=A_fort, E=E_CHANGE_EN_MEME_TEMPS)),
+    )
+
+    print("Q16 changer deux réglages à la fois")
+    print(f"    {'réglages':<16}{'E(cime)':>10}{'E(nœuds)':>11}")
+    for nom, reglages_compares in comparaisons:
+        arbres = simulateur.obtenir_campagne(reglages_compares).arbres
+        print(f"    {nom:<16}{arbres['cime'].mean():>10.2f}{arbres['rameaux'].mean():>11.1f}")
+    print("    avec E fixé, plus d'ombre abaisse la cime ; en changeant aussi E, la cime monte : "
+          "on attribuerait à A l'effet de E")
+
+
+def question_17(campagne: Campagne) -> None:
+    """
+    Hypothèse : plus les arbres sont espacés, moins ils se font d'ombre, et plus ils ont de nœuds. Si E n'agit
+    qu'à travers l'ombre, il ne doit plus rien changer sans ombrage. Le témoin compare A = 0 à l'ombrage du sujet
+    sur peu de saisons : sans ombre, sur S = 60 saisons, tous les arbres atteindraient le nombre maximal de
+    rameaux du simulateur et seraient tronqués, ce qui rendrait les forêts identiques pour une autre raison.
+    """
+    reglages = campagne.reglages
+    forets = simulateur.faire_varier(reglages, "E", VALEURS_E)
+
+    print("Q17 espacement E : plus d'espace, moins d'ombre, plus de nœuds ?")
+    print(f"    {'E':<4}{'E(nœuds)':>10}{'σ(nœuds)':>10}{'E(cime)':>10}{'σ(cime)':>10}")
+    for foret in forets:
+        noeuds = calculer_moments(foret.arbres["rameaux"])
+        cimes = calculer_moments(foret.arbres["cime"])
+        print(f"    {foret.reglages.E:<4}{noeuds.esperance:>10.1f}{noeuds.ecart_type:>10.1f}"
+              f"{cimes.esperance:>10.2f}{cimes.ecart_type:>10.2f}")
+    sauver(parametres.tracer_effet(forets, "E", VARIABLES_SECTION_2_3), NOM_FIGURE_Q17)
+    print(f"    figure : figures/{NOM_FIGURE_Q17}.png et .pdf")
+
+    courtes = replace(reglages, S=S_TEMOIN)
+    avec_ombre = simulateur.faire_varier(courtes, "E", VALEURS_E)
+    sans_ombre = simulateur.faire_varier(replace(courtes, A=A_TEMOIN), "E", VALEURS_E)
+    print(f"    témoin sur S = {S_TEMOIN} saisons : E(nœuds) avec et sans ombrage")
+    print(f"    {'E':<4}{'A=' + ecrire_a_la_francaise(reglages.A):>10}{'A=' + str(A_TEMOIN):>10}{'tronqués':>10}")
+    for ombragee, eclairee in zip(avec_ombre, sans_ombre):
+        nb_tronques = int(ombragee.arbres["tronque"].sum() + eclairee.arbres["tronque"].sum())
+        print(f"    {ombragee.reglages.E:<4}{ombragee.arbres['rameaux'].mean():>10.1f}"
+              f"{eclairee.arbres['rameaux'].mean():>10.1f}{nb_tronques:>10}")
+
+    temoins_identiques = all(foret.arbres["rameaux"].equals(sans_ombre[0].arbres["rameaux"]) for foret in sans_ombre)
+    print(f"    sans ombrage, les forêts sont identiques quel que soit E : {'oui' if temoins_identiques else 'non'}")
+
+
 QUESTIONS = {
     1: question_1,
     2: question_2,
@@ -227,6 +363,12 @@ QUESTIONS = {
     9: question_9,
     10: question_10,
     11: question_11,
+    12: question_12,
+    13: question_13,
+    14: question_14,
+    15: question_15,
+    16: question_16,
+    17: question_17,
 }
 
 # === Fonctions ===
@@ -253,10 +395,14 @@ def main(arguments: list[str]) -> int:
         return 1
 
     appliquer_style()
-    for rang, numero in enumerate(numeros):
-        if rang > 0:
-            print()
-        QUESTIONS[numero](campagne)
+    try:
+        for rang, numero in enumerate(numeros):
+            if rang > 0:
+                print()
+            QUESTIONS[numero](campagne)
+    except (OSError, ValueError) as erreur:
+        print(f"impossible de produire les données de la question {numero} : {erreur}", file=sys.stderr)
+        return 1
     return 0
 
 

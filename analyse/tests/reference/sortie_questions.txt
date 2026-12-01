@@ -55,3 +55,52 @@ Q11 ce que ρ ne dit pas
       cime moyenne                         :   14.0   24.1   40.7   56.2   60.7
     arbres de hauteur S = 60 : P = 0.292, cime entre 57.3 et 63.8, étendue entre 12.9 et 41.7
     figure : figures/q11_limites_correlation.png et .pdf
+
+Q12 forêts simulées en ne changeant que l'ombrage
+    K=500, S=60, A=0,10, E=3 : 500 arbres, data/K500_E3_A0.10_S60_R1_graine1_arbres.csv
+    K=500, S=60, A=0,20, E=3 : 500 arbres, data/K500_E3_A0.20_S60_R1_graine1_arbres.csv
+    K=500, S=60, A=0,30, E=3 : 500 arbres, data/K500_E3_A0.30_S60_R1_graine1_arbres.csv
+    K=500, S=60, A=0,40, E=3 : 500 arbres, data/K500_E3_A0.40_S60_R1_graine1_arbres.csv
+
+Q13 espérance et écart-type selon l'ombrage
+    A          E(cime)     σ(cime)    E(nœuds)    σ(nœuds)
+    0,10         44.53       17.24     1305.88     1398.63
+    0,20         38.72       18.82      694.36      826.57
+    0,30         37.95       19.54      547.08      634.10
+    0,40         34.46       20.32      338.72      403.61
+
+Q14 effet de l'ombrage : figures/q14_ombrage.png et .pdf
+
+Q15 effet de l'ombrage sur chaque caractéristique (espérances)
+    variable        A=0,10    A=0,20    A=0,30    A=0,40   variation
+    nœuds           1305.9     694.4     547.1     338.7       -74%
+    feuilles         267.7     145.3     122.5      73.5       -73%
+    étendue           18.3      15.3      14.3      12.6       -31%
+    cime              44.5      38.7      37.9      34.5       -23%
+    hauteur           45.3      39.6      38.7      35.0       -23%
+    P(H = S)         0.348     0.274     0.290     0.232
+    σ / E des nœuds : 1.07 pour A = 0,10, 1.19 pour A = 0,40
+
+Q16 changer deux réglages à la fois
+    réglages           E(cime)   E(nœuds)
+    A=0,10, E=3          44.53     1305.9
+    A=0,40, E=3          34.46      338.7
+    A=0,40, E=8          50.70      808.9
+    avec E fixé, plus d'ombre abaisse la cime ; en changeant aussi E, la cime monte : on attribuerait à A l'effet de E
+
+Q17 espacement E : plus d'espace, moins d'ombre, plus de nœuds ?
+    E     E(nœuds)  σ(nœuds)   E(cime)   σ(cime)
+    1        229.8     415.7     24.14     18.26
+    2        429.9     620.3     32.22     19.73
+    3        613.5     697.7     39.12     19.31
+    5        972.5     851.5     46.39     16.85
+    8       1479.9     967.0     53.70     11.70
+    figure : figures/q17_espacement.png et .pdf
+    témoin sur S = 20 saisons : E(nœuds) avec et sans ombrage
+    E       A=0,25       A=0  tronqués
+    1         71.1    1134.0         0
+    2        113.6    1134.0         0
+    3        143.7    1134.0         0
+    5        197.7    1134.0         0
+    8        258.1    1134.0         0
+    sans ombrage, les forêts sont identiques quel que soit E : oui
